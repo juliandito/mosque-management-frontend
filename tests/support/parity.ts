@@ -19,6 +19,16 @@ export type TTheme = 'light' | 'dark'
  */
 export const REFERENCE_ADJUSTMENTS: { reason: string; apply: () => void }[] = [
   {
+    reason: 'React uses path routes while the Astro reference uses legacy hash links.',
+    apply: () => {
+      for (const view of ['dashboard', 'keuangan', 'khotib', 'infaq']) {
+        for (const link of document.querySelectorAll(`a[href="#${view}"]`)) {
+          link.setAttribute('href', `/${view}`)
+        }
+      }
+    },
+  },
+  {
     reason: '"Impor Excel" is hidden behind FEATURE_TRANSACTION_IMPORT (migration doc §8).',
     apply: () => {
       document.querySelector('[data-management-action="import"]')?.setAttribute('hidden', '')

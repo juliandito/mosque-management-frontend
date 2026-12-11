@@ -1,5 +1,6 @@
 // #infaq: port of InfaqSection.astro (markup verbatim; its styles live in global.css).
 import { useRef } from 'react'
+import { Link } from 'react-router-dom'
 import type { ISectionProps } from '@/constants/ViewConstants'
 import { QrisSvg } from './components/QrisSvg'
 import { useInfaqActions } from './hooks/useInfaqActions'
@@ -68,7 +69,6 @@ export function InfaqSection({ hidden }: ISectionProps) {
         <div className="qr-c">
           <div className="qr-f">
             <QrisSvg ref={qrRef} />
-            <i className="scan"></i>
           </div>
           <div className="qr-l">
             <span>QRIS</span>
@@ -120,7 +120,7 @@ export function InfaqSection({ hidden }: ISectionProps) {
 
       <p className="inote">
         Sebelum mengirim, pastikan nama penerima yang tampil adalah <b>DKM Al-Hakam BPH Migas</b>.
-        Rincian penggunaan dana dapat dilihat di menu <a href="#keuangan">Keuangan</a>.
+        Rincian penggunaan dana dapat dilihat di menu <Link to="/keuangan">Keuangan</Link>.
       </p>
     </section>
   )

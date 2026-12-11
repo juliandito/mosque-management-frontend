@@ -305,7 +305,7 @@ How to implement it:
 | Concern | Choice | Notes |
 | --- | --- | --- |
 | Framework | React 19, TypeScript, Vite 8 | per `reference/01-project-setup.md` |
-| Routing | React Router 7 (`createBrowserRouter`) | one route; the hash selects the view (§3) |
+| Routing | React Router 7 (`createBrowserRouter`) | path routes; legacy root hash URLs redirect to their path route |
 | State | Zustand 5 | auth, portal data, toasts, management session |
 | HTTP | native `fetch` (Astro's `request()` ported to `services/api.ts`) | **not axios** (see §3): keeps `credentials:'omit'`, `redirect:'error'` and the exact request shape |
 | Styling | **Plain CSS ported from Astro** | no Tailwind, DaisyUI, prettier-plugin-tailwindcss or lucide-react |
@@ -345,7 +345,7 @@ otherwise change.
 | Refresh on any 401 and retry once | Refresh **before** a request when expiry is ≤ 5 s away. Retry **only GET/HEAD** after a 401 or `403 TOKEN_EXPIRED/INVALID_TOKEN`. An expired-token failure on a **mutation clears the session and is never replayed**. A per-session **generation** counter discards late responses | Covered by `tests/auth.test.ts` |
 | Route guards (`RequireAuth`, `RequirePermission`, `/login`, `/forbidden`) | **None.** Every view is public. Login is a dialog. Permissions gate **actions** only | Public portal |
 | Permission codes such as `'invoice:read'` in `PermissionConstants` | Directus effective permissions `{collection → action → {access, fields}}`, with field checks and per-item checks for `partial` access. Constants hold **collection names and actions** | Server contract |
-| One URL per page; filters in `useSearchParams` | Hash views (`#dashboard` …). All four sections **stay mounted** and are shown or hidden, so finance filters and paging survive a tab switch. Filters live in component state and are not written to the URL | Astro behaviour. In-page links such as `href="#keuangan"` must keep working |
+| One URL per page; filters in `useSearchParams` | Path views (`/dashboard` …). All four sections **stay mounted** and are shown or hidden, so finance filters and paging survive a tab switch. Filters live in component state and are not written to the URL | Proper React navigation plus backward compatibility for legacy `/#keuangan` links |
 | `Table`/`Modal`/`Alert` DaisyUI primitives | Small unstyled primitives (`Dialog` over native `<dialog>`, `ToastHost`) that render the **Astro class names** | 1:1 markup |
 | `VITE_API_URL` falls back to `http://localhost:8080/api/v1` | **An empty value means demo mode** (fallback JSON plus a "Mode pratinjau" chip). A non-empty value must be http(s) with no credentials, query or fragment | Astro behaviour |
 | English UI text allowed | All UI strings stay in Indonesian, verbatim | 1:1 |
@@ -396,7 +396,7 @@ src/
     useToastStore.ts            # queue (max 3), kinds, durations
     useManagementStore.ts       # permissions cache, allowed, dialog mode, writing, needsReconcile, pendingMutation, status
   hooks/
-    useHashView.ts              # reads location.hash and replays the section animation
+    usePathView.ts              # reads the path and replays the section animation
     useJakartaClock.ts          # 1 s tick; Jakarta parts; date-change signal
     usePermissions.ts           # can(collection, action), canSettings(), isManager
     useTheme.ts                 # theme toggle + View Transition circle reveal
@@ -601,7 +601,7 @@ P5–P8 can run in parallel after P4. Build their manager-only buttons as
     first. Port the computed result: keep the second block's rules where they conflict.
 - `PortalLayout.tsx`: reproduce the DOM order and the ids and classes in `index.astro`. Then:
   - **Skip link, then header:**
-    - Brand link to `#dashboard`.
+    - Brand link to `/dashboard`.
     - Data-status chip: "Memuat informasi masjid…", the error text with a "Coba lagi" retry
       button, or "◌ Mode pratinjau · Data contoh lokal, bukan laporan resmi" in demo mode.
       Hidden when the message is empty.
@@ -614,8 +614,8 @@ P5–P8 can run in parallel after P4. Build their manager-only buttons as
     - Management dialog and status bar.
     - Footer text, verbatim.
     - Bottom nav with the 4 inline SVG icons and `aria-current="page"` on the active view.
-- `useHashView`: picks the view from `location.hash`; an unknown hash falls back to
-  `dashboard`. Inactive sections get `hidden`. Re-showing the active section after a double
+- `usePathView`: picks the view from `location.pathname`. Inactive sections get `hidden`.
+  Re-showing the active section after a double
   `requestAnimationFrame` replays the CSS entry animation.
 - `useTheme`: the toggle writes `localStorage.theme`. Without reduced motion and with View
   Transitions available, run the circular `clip-path` reveal from the button centre (500 ms
@@ -787,8 +787,8 @@ Port `KhotibSection.astro` and `scripts/khotib.ts`.
 
 Port `InfaqSection.astro`. The section is static.
 
-- Port the header with the floating ✦/◆ particles, the QRIS card (copy the QR `<path d>`
-  verbatim into `QrisSvg.tsx`), the BRI card and the note linking to `#keuangan`.
+- Port the header with the floating ✦/◆ particles, the QRIS card, the BRI card and the note
+  linking to `/keuangan`. Keep the QR path generated from the verified QRIS payload.
 - **"Simpan Gambar QR":**
   - Serialise the SVG and render it at 16× on a canvas with a 4-module white quiet zone and
     smoothing off.
@@ -996,8 +996,8 @@ decision changes them.
 
 ## 7. Open questions
 
-- **Default view URL:** should `/` without a hash rewrite to `/#dashboard`? Astro left the
-  URL as it was.
+- **Default view URL:** `/` redirects to `/dashboard`; legacy `/#<view>` URLs redirect to the
+  matching path.
 - **Drafts in totals:** §1.2.8 keeps every total published-only for admin, so the numbers
   match what the public sees. If admin should instead see totals that include drafts,
   change only the selector; no other code changes.

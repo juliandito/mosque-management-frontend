@@ -3,6 +3,7 @@ import { useThemeToggle } from '@/hooks/useTheme'
 import { useAuthStore } from '@/store/useAuthStore'
 import { showToast } from '@/store/useToastStore'
 import { DataStatusChip } from './DataStatusChip'
+import { Link } from 'react-router-dom'
 
 export function SiteHeader({ onLogin }: { onLogin: () => void }) {
   const toggleTheme = useThemeToggle()
@@ -26,13 +27,13 @@ export function SiteHeader({ onLogin }: { onLogin: () => void }) {
 
   return (
     <header className="site-header">
-      <a className="brand" href="#dashboard">
+      <Link className="brand" to="/dashboard">
         <img className="logo" src="/al-hakam-logo.jpg" alt="Logo Al-Hakam BPH Migas" />
         <span>
           <strong>Masjid Al-Hakam BPH Migas</strong>
           <small>Portal Informasi dan Transparansi Pengelolaan Masjid</small>
         </span>
-      </a>
+      </Link>
       <div className="actions">
         <DataStatusChip />
         <button id="theme-toggle" aria-label="Ganti tema" title="Ganti tema" onClick={toggleTheme}>

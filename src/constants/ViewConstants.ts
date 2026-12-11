@@ -1,4 +1,4 @@
-// View registry: drives hash routing, the <main> sections and the bottom nav.
+// View registry: drives path routing, the <main> sections and the bottom nav.
 // To add a view: create `pages/<view>/<View>Section.tsx` rendering `<section id=... hidden=...>`,
 // then add one entry here (order = DOM order = nav order).
 import type { ComponentType } from 'react'

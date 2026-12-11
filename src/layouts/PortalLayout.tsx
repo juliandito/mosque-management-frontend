@@ -6,12 +6,12 @@ import { LoginDialog } from '@/components/layout/LoginDialog'
 import { SiteFooter } from '@/components/layout/SiteFooter'
 import { ToastHost } from '@/components/layout/ToastHost'
 import { VIEWS } from '@/constants/ViewConstants'
-import { useHashView } from '@/hooks/useHashView'
+import { usePathView } from '@/hooks/usePathView'
 import { ManagementSection } from '@/pages/management/ManagementSection'
 import { useAuthStore } from '@/store/useAuthStore'
 
 export function PortalLayout() {
-  const { view, shown } = useHashView()
+  const { view, shown } = usePathView()
   const [loginOpen, setLoginOpen] = useState(false)
   const signedIn = useAuthStore((state) => state.status === 'signed-in')
 
