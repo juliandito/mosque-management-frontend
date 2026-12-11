@@ -30,3 +30,9 @@ reference/*
 .env
 
 temp/
+# Test output
+test-results
+playwright-report
+.test-dist
+.test-dist-astro
+coverage

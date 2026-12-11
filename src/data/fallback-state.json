@@ -1,0 +1,359 @@
+{
+  "tx": [
+    {
+      "id": "demo-jan-01",
+      "date": "2026-01-01",
+      "type": "in",
+      "via": "BRI",
+      "amount": 12500000,
+      "category": "Saldo Awal",
+      "description": "[DEMO] Saldo awal rekening masjid — data contoh, bukan laporan resmi"
+    },
+    {
+      "id": "demo-jan-02",
+      "date": "2026-01-01",
+      "type": "in",
+      "via": "CASH",
+      "amount": 1500000,
+      "category": "Saldo Awal",
+      "description": "[DEMO] Saldo awal kas tunai"
+    },
+    {
+      "id": "demo-jan-03",
+      "date": "2026-01-02",
+      "type": "in",
+      "via": "CASH",
+      "amount": 2350000,
+      "category": "Infaq Jumat",
+      "description": "[DEMO] Kotak infaq Jumat pekan pertama Januari"
+    },
+    {
+      "id": "demo-jan-04",
+      "date": "2026-01-05",
+      "type": "out",
+      "via": "BRI",
+      "amount": 850000,
+      "category": "Listrik & Air",
+      "description": "[DEMO] Tagihan listrik dan air Januari"
+    },
+    {
+      "id": "demo-jan-05",
+      "date": "2026-01-09",
+      "type": "in",
+      "via": "BRI",
+      "amount": 3000000,
+      "category": "Donasi",
+      "description": "[DEMO] Donasi jamaah untuk kegiatan masjid"
+    },
+    {
+      "id": "demo-jan-06",
+      "date": "2026-01-11",
+      "type": "out",
+      "via": "CASH",
+      "amount": 650000,
+      "category": "Kajian Ilmu",
+      "description": "[DEMO] Konsumsi dan transportasi pemateri kajian"
+    },
+    {
+      "id": "demo-jan-07",
+      "date": "2026-01-16",
+      "type": "in",
+      "via": "CASH",
+      "amount": 2150000,
+      "category": "Infaq Jumat",
+      "description": "[DEMO] Kotak infaq Jumat Januari"
+    },
+    {
+      "id": "demo-jan-08",
+      "date": "2026-01-20",
+      "type": "out",
+      "via": "BRI",
+      "amount": 1200000,
+      "category": "Sarana Prasarana",
+      "description": "[DEMO] Perawatan pengeras suara"
+    },
+    {
+      "id": "demo-nov-01",
+      "date": "2026-11-01",
+      "type": "in",
+      "via": "BRI",
+      "amount": 2500000,
+      "category": "Donatur Tetap",
+      "description": "[DEMO] Donasi rutin jamaah November"
+    },
+    {
+      "id": "demo-nov-02",
+      "date": "2026-11-01",
+      "type": "out",
+      "via": "CASH",
+      "amount": 450000,
+      "category": "Kajian Ilmu",
+      "description": "[DEMO] Kajian keluarga Ahad pagi"
+    },
+    {
+      "id": "demo-nov-03",
+      "date": "2026-11-02",
+      "type": "out",
+      "via": "BRI",
+      "amount": 925000,
+      "category": "Listrik & Air",
+      "description": "[DEMO] Pembayaran listrik dan air November"
+    },
+    {
+      "id": "demo-nov-04",
+      "date": "2026-11-03",
+      "type": "in",
+      "via": "CASH",
+      "amount": 375000,
+      "category": "Infaq Harian",
+      "description": "[DEMO] Rekap kotak infaq harian"
+    },
+    {
+      "id": "demo-nov-05",
+      "date": "2026-11-04",
+      "type": "out",
+      "via": "CASH",
+      "amount": 280000,
+      "category": "Kebersihan",
+      "description": "[DEMO] Perlengkapan kebersihan tempat wudu"
+    },
+    {
+      "id": "demo-nov-06",
+      "date": "2026-11-06",
+      "type": "in",
+      "via": "CASH",
+      "amount": 2875000,
+      "category": "Infaq Jumat",
+      "description": "[DEMO] Kotak infaq Jumat 6 November"
+    },
+    {
+      "id": "demo-nov-07",
+      "date": "2026-11-06",
+      "type": "out",
+      "via": "CASH",
+      "amount": 350000,
+      "category": "Operasional",
+      "description": "[DEMO] Transportasi khotib dan petugas Jumat"
+    },
+    {
+      "id": "demo-nov-08",
+      "date": "2026-11-07",
+      "type": "out",
+      "via": "CASH",
+      "amount": 2000000,
+      "category": "Setor Tunai",
+      "description": "[DEMO] Setoran kas ke BRI — sisi keluar kas"
+    },
+    {
+      "id": "demo-nov-09",
+      "date": "2026-11-07",
+      "type": "in",
+      "via": "BRI",
+      "amount": 2000000,
+      "category": "Setor Tunai",
+      "description": "[DEMO] Setoran kas ke BRI — sisi masuk rekening"
+    },
+    {
+      "id": "demo-nov-10",
+      "date": "2026-11-08",
+      "type": "out",
+      "via": "BRI",
+      "amount": 750000,
+      "category": "Kajian Ilmu",
+      "description": "[DEMO] Kajian tafsir dan konsumsi jamaah"
+    },
+    {
+      "id": "demo-nov-11",
+      "date": "2026-11-10",
+      "type": "in",
+      "via": "BRI",
+      "amount": 1500000,
+      "category": "Donasi",
+      "description": "[DEMO] Donasi perawatan sarana masjid"
+    },
+    {
+      "id": "demo-nov-12",
+      "date": "2026-11-12",
+      "type": "out",
+      "via": "BRI",
+      "amount": 1750000,
+      "category": "Sarana Prasarana",
+      "description": "[DEMO] Perbaikan keran wudu dan lampu halaman"
+    },
+    {
+      "id": "demo-nov-13",
+      "date": "2026-11-13",
+      "type": "in",
+      "via": "CASH",
+      "amount": 3125000,
+      "category": "Infaq Jumat",
+      "description": "[DEMO] Kotak infaq Jumat 13 November"
+    },
+    {
+      "id": "demo-nov-14",
+      "date": "2026-11-15",
+      "type": "out",
+      "via": "CASH",
+      "amount": 500000,
+      "category": "Kajian Ilmu",
+      "description": "[DEMO] Kajian akhlak Ahad pagi"
+    },
+    {
+      "id": "demo-nov-15",
+      "date": "2026-11-18",
+      "type": "in",
+      "via": "BRI",
+      "amount": 250000,
+      "category": "Lain-lain",
+      "description": "[DEMO] Penggantian biaya kegiatan bersama"
+    },
+    {
+      "id": "demo-nov-16",
+      "date": "2026-11-20",
+      "type": "in",
+      "via": "CASH",
+      "amount": 2690000,
+      "category": "Infaq Jumat",
+      "description": "[DEMO] Kotak infaq Jumat 20 November"
+    },
+    {
+      "id": "demo-nov-17",
+      "date": "2026-11-22",
+      "type": "out",
+      "via": "BRI",
+      "amount": 1200000,
+      "category": "Operasional",
+      "description": "[DEMO] Insentif petugas kebersihan dan marbot"
+    },
+    {
+      "id": "demo-nov-18",
+      "date": "2026-11-27",
+      "type": "in",
+      "via": "CASH",
+      "amount": 2980000,
+      "category": "Infaq Jumat",
+      "description": "[DEMO] Kotak infaq Jumat 27 November"
+    },
+    {
+      "id": "demo-nov-19",
+      "date": "2026-11-29",
+      "type": "out",
+      "via": "CASH",
+      "amount": 425000,
+      "category": "Kajian Ilmu",
+      "description": "[DEMO] Kajian penutup November"
+    }
+  ],
+  "cin": [
+    "Infaq Jumat",
+    "Infaq Harian",
+    "Donatur Tetap",
+    "Donasi",
+    "Lain-lain",
+    "Transfer",
+    "Setor Tunai",
+    "Tarik Tunai",
+    "Saldo Awal"
+  ],
+  "cout": [
+    "Operasional",
+    "Listrik & Air",
+    "Kebersihan",
+    "Kajian Ilmu",
+    "Sarana Prasarana",
+    "Transfer",
+    "Setor Tunai",
+    "Tarik Tunai"
+  ],
+  "ex": ["Transfer", "Setor Tunai", "Tarik Tunai", "Saldo Awal"],
+  "kjl": [
+    {
+      "id": "demo-kajian-1",
+      "date": "2027-01-03",
+      "time": "06:00",
+      "speaker": "Ust. Ahmad Fauzi (demo)",
+      "theme": "Tafsir Al-Qur’an: Menumbuhkan Syukur",
+      "sort": 1
+    },
+    {
+      "id": "demo-kajian-2",
+      "date": "2027-01-05",
+      "time": "18:30",
+      "speaker": "Ust. Muhammad Ridwan (demo)",
+      "theme": "Fikih Ibadah Sehari-hari",
+      "sort": 2
+    },
+    {
+      "id": "demo-kajian-3",
+      "date": "2027-01-07",
+      "time": "18:30",
+      "speaker": "Ust. Abdullah Hasan (demo)",
+      "theme": "Akhlak dan Adab Bertetangga",
+      "sort": 3
+    },
+    {
+      "id": "demo-kajian-4",
+      "date": "2027-01-09",
+      "time": "16:00",
+      "speaker": "Ustazah Siti Aminah (demo)",
+      "theme": "Keluarga Sakinah dan Pendidikan Anak",
+      "sort": 4
+    }
+  ],
+  "kh": [
+    {
+      "id": "demo-khotib-jan",
+      "date": "2026-01-02",
+      "name": "Ust. Ahmad Fauzi (demo)",
+      "notes": "Contoh arsip jadwal Januari",
+      "off": false
+    },
+    {
+      "id": "demo-khotib-1",
+      "date": "2026-11-06",
+      "name": "Ust. Ahmad Fauzi (demo)",
+      "notes": "Menjaga Amanah dan Persaudaraan",
+      "off": false
+    },
+    {
+      "id": "demo-khotib-2",
+      "date": "2026-11-13",
+      "name": "Ust. Muhammad Ridwan (demo)",
+      "notes": "Syukur dalam Kehidupan Sehari-hari",
+      "off": false
+    },
+    {
+      "id": "demo-khotib-3",
+      "date": "2026-11-20",
+      "name": "Ust. Abdullah Hasan (demo)",
+      "notes": "Memakmurkan Masjid, Menguatkan Umat",
+      "off": false
+    },
+    {
+      "id": "demo-khotib-4",
+      "date": "2026-11-27",
+      "name": "Ust. Yusuf Ibrahim (demo)",
+      "notes": "Indahnya Berbagi dan Bersedekah",
+      "off": false
+    }
+  ],
+  "verses": [
+    {
+      "arabic": "فَإِنَّ مَعَ الْعُسْرِ يُسْرًا",
+      "text": "Maka sesungguhnya bersama kesulitan ada kemudahan.",
+      "source": "QS. Al-Insyirah: 5"
+    },
+    {
+      "arabic": "فَاذْكُرُونِي أَذْكُرْكُمْ وَاشْكُرُوا لِي وَلَا تَكْفُرُونِ",
+      "text": "Ingatlah kepada-Ku, Aku pun akan mengingatmu. Bersyukurlah kepada-Ku dan janganlah mengingkari-Ku.",
+      "source": "QS. Al-Baqarah: 152"
+    },
+    {
+      "arabic": "وَمَا تُنْفِقُوا مِنْ خَيْرٍ فَلِأَنْفُسِكُمْ",
+      "text": "Apa pun harta baik yang kamu infakkan, manfaatnya adalah untuk dirimu sendiri.",
+      "source": "QS. Al-Baqarah: 272 (penggalan ayat)"
+    }
+  ],
+  "hoff": 0,
+  "upd": "2026-11-02T07:00:00+07:00"
+}
