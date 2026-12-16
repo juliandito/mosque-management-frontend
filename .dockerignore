@@ -1,0 +1,33 @@
+# Build context for the deployable static portal image. Keep it small and free of
+# secrets: .env is replaced by the VITE_API_URL build argument, and the image
+# builds dist/ from source itself.
+.git
+.gitignore
+.dockerignore
+
+# Local environment: never bake .env or local overrides into an image layer
+.env
+.env.*
+!.env.example
+
+# Node and build outputs (the image reinstalls and rebuilds from source)
+node_modules
+dist
+.test-dist
+.test-dist-astro
+test-results
+playwright-report
+coverage
+npm-debug.log*
+
+# Local tooling, reference material and docs
+reference
+temp
+docs
+Makefile
+Caddyfile
+*.md
+
+# Editor/OS noise
+.DS_Store
+*.log

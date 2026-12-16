@@ -1,0 +1,26 @@
+# Production reverse proxy for the portal (static React build).
+# Replace portal.yourdomain.com with your real domain. Caddy obtains and renews TLS
+# certificates automatically (ports 80/443 must be reachable).
+#
+# The Go API keeps its own host:
+#   api.yourdomain.com    -> 127.0.0.1:8080  (Go backend)
+#   portal.yourdomain.com -> 127.0.0.1:8791  (this file)
+#
+# For the single-origin layout, build the frontend with
+# VITE_API_URL=https://portal.yourdomain.com/api and use docker-compose.same-origin.yml.
+portal.yourdomain.com {
+	encode gzip zstd
+
+	reverse_proxy 127.0.0.1:8791
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	log {
+		output file /var/log/caddy/portal.access.log
+	}
+}

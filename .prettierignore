@@ -1,0 +1,12 @@
+dist
+.test-dist
+node_modules
+reference
+coverage
+playwright-report
+test-results
+tests/parity/__snapshots__
+public
+src/styles
+*.md
+index.html

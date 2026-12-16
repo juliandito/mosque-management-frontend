@@ -24,8 +24,15 @@ dist-ssr
 *.sw?
 
 reference-*
+reference/*
 
 *.bru
 .env
 
 temp/
+# Test output
+test-results
+playwright-report
+.test-dist
+.test-dist-astro
+coverage
