@@ -4,7 +4,12 @@
 import { create } from 'zustand'
 import type { IResource } from '@/constants/ResourceConstants'
 import type { TEffectivePermissions } from '@/interfaces/auth.interfaces'
-import type { ICategory, ISettings, TItemId } from '@/interfaces/portal.interfaces'
+import type {
+  ICategory,
+  ISettings,
+  ITransactionImportResult,
+  TItemId,
+} from '@/interfaces/portal.interfaces'
 
 /** Values of `data-management-action` used in the markup. */
 export type TManagementAction =
@@ -24,8 +29,8 @@ export interface IManagementTrigger {
   date?: string
 }
 
-/** Shared management dialog modes. To add one (e.g. import, doc §8): extend this union and
- * render its component in ManagementSection. */
+/** Shared management dialog modes. To add one: extend this union and render its component
+ * in ManagementSection. */
 export type TDialogMode = 'editor' | 'settings' | 'import'
 
 export interface IEditorState {
@@ -53,6 +58,21 @@ export interface ISettingsState {
   draft: ISettingsDraft | null
 }
 
+/** Excel import view (Astro openImport). The workbook is parsed by the backend (doc §8). */
+export interface IImportState {
+  /** Bumped when the dialog opens, so the file input starts empty. */
+  renderId: number
+  /** Last validation (dry run) of the selected file; null = not validated yet. */
+  result: ITransactionImportResult | null
+  includeDuplicates: boolean
+  /** `#management-import-error` lines ("Baris N: …" per invalid row). */
+  errors: string[]
+  /** `#management-import-preview` text. */
+  preview: string
+  saveDisabled: boolean
+  reconcileVisible: boolean
+}
+
 export interface ISettingsDraft {
   fields: [string, string][]
   categories: [string, boolean][]
@@ -71,6 +91,7 @@ interface IManagementStore {
   title: string
   editor: IEditorState | null
   settings: ISettingsState | null
+  importView: IImportState | null
   /** Settings host shows the loading line (Astro emptied the host while it reloaded). */
   settingsLoading: boolean
   status: { text: string; isError: boolean }
@@ -91,6 +112,7 @@ export const useManagementStore = create<IManagementStore>()(() => ({
   title: '',
   editor: null,
   settings: null,
+  importView: null,
   settingsLoading: false,
   status: { text: '', isError: false },
   editorError: '',

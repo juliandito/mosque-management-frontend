@@ -3,7 +3,7 @@
 // It deliberately uses `fetch` directly (not axios): `credentials: 'omit'`, `redirect: 'error'`
 // and no extra request headers, so browsers never send a header the backend CORS policy does
 // not allow. Port of mosque-management-client/src/lib/auth.ts `request()`.
-import { ApiError } from './api-error'
+import { ApiError, type IApiErrorDetail } from './api-error'
 
 type Row = Record<string, unknown>
 
@@ -40,6 +40,19 @@ export function apiBaseUrl(): string | null {
   return url.href.replace(/\/+$/, '')
 }
 
+/** One `errors[]` item of the backend error envelope. */
+function errorDetail(value: unknown): IApiErrorDetail {
+  const item = record(value)
+  const extensions = record(item?.extensions)
+  const detail: IApiErrorDetail = {
+    message: typeof item?.message === 'string' ? item.message : '',
+    code: typeof extensions?.code === 'string' ? extensions.code : '',
+  }
+  if (typeof extensions?.field === 'string') detail.field = extensions.field
+  if (typeof extensions?.line === 'number') detail.line = extensions.line
+  return detail
+}
+
 function statusMessage(status: number): string {
   switch (status) {
     case 400:
@@ -68,17 +81,20 @@ export async function request(
   init: RequestInit = {},
   accessToken?: string,
   includeMeta = false,
+  timeoutMs = REQUEST_TIMEOUT_MS,
 ): Promise<unknown> {
   const base = apiBaseUrl()
   if (!base) throw new Error('Server data belum dikonfigurasi.')
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  const timeout = setTimeout(() => controller.abort(), timeoutMs)
   try {
     let response: Response
     try {
       const headers = new Headers(init.headers)
       headers.set('Accept', 'application/json')
-      if (init.body) headers.set('Content-Type', 'application/json')
+      // FormData (multipart upload): the browser sets Content-Type with the boundary.
+      if (init.body && !(init.body instanceof FormData))
+        headers.set('Content-Type', 'application/json')
       if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
       response = await fetch(`${base}${path}`, {
         ...init,
@@ -95,16 +111,20 @@ export async function request(
       )
     }
     if (!response.ok) {
-      let code = ''
+      let details: IApiErrorDetail[] = []
       try {
         const body = record(await response.json())
         const errors = Array.isArray(body?.errors) ? body.errors : []
-        const extensions = record(record(errors[0])?.extensions)
-        code = typeof extensions?.code === 'string' ? extensions.code : ''
+        details = errors.map(errorDetail)
       } catch {
         // HTTP status still identifies the failure when an error body is not JSON.
       }
-      throw new ApiError(statusMessage(response.status), response.status, code)
+      throw new ApiError(
+        statusMessage(response.status),
+        response.status,
+        details[0]?.code ?? '',
+        details,
+      )
     }
     if (response.status === 204) return undefined
     let payload: Row | null

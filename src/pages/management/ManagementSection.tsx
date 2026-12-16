@@ -4,6 +4,7 @@ import { useEffect, type FormEvent, type MouseEvent } from 'react'
 import { Dialog } from '@/components/ui/Dialog'
 import { useManagementStore } from '@/store/useManagementStore'
 import { EditorFields } from './components/EditorFields'
+import { ImportForm } from './components/ImportForm'
 import { SettingsView } from './components/SettingsView'
 import { reconcile, removeItem, startManagement, submitEditor } from './managementController'
 import { readInput } from './utils/validateForm'
@@ -35,6 +36,7 @@ export function ManagementSection() {
   const title = useManagementStore((state) => state.title)
   const editor = useManagementStore((state) => state.editor)
   const settings = useManagementStore((state) => state.settings)
+  const importView = useManagementStore((state) => state.importView)
   const settingsLoading = useManagementStore((state) => state.settingsLoading)
   const editorError = useManagementStore((state) => state.editorError)
   const reconcileVisible = useManagementStore((state) => state.reconcileVisible)
@@ -149,7 +151,9 @@ export function ManagementSection() {
               <SettingsView key={settings.renderId} view={settings} />
             ) : null}
           </div>
-          <div id="management-import-host" hidden={mode !== 'import'}></div>
+          <div id="management-import-host" hidden={mode !== 'import'}>
+            {importView ? <ImportForm key={importView.renderId} view={importView} /> : null}
+          </div>
         </div>
       </Dialog>
     </>

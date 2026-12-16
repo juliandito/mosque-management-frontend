@@ -26,9 +26,9 @@
 >   endpoint contract is in §1.2 and comes from `internal/routes/routes.go`,
 >   `internal/handler/*`, `internal/dto/*`, `internal/constants/*` and
 >   `docs/directus-to-go-migration.md`.
-> - **Out of scope for now: Excel _import_.** The backend will get a dedicated import
->   endpoint that parses the workbook on the server. The client-side parser is not ported.
->   See §8. Excel _export_ is still in scope (P6).
+> - **Excel _import_ is backend-owned.** The Go endpoint `POST /items/transactions/import`
+>   parses the workbook on the server; the client-side parser is not ported. See §8 (P12).
+>   Excel _export_ stays client-side (P6).
 > - `reference/BRD.pdf` belongs to another project (Setia Rasa Consignment Ops). It is **not**
 >   an input to this migration.
 
@@ -125,7 +125,7 @@ HTTP status (§P2) and uses `code` only for logic: login failure, expired token,
 | E12 | `DELETE /items/:c/:id` | Bearer, `admin` (`staff` also allowed by Go, out of scope) | — | `204` | `itemsService.deleteItem` |
 | E13 | `GET /items/app_settings` | optional | — | settings **object** (singleton). `404` if not seeded | `settingsService.readSettings` |
 | E14 | `PATCH /items/app_settings` | Bearer, **`admin` only** | partial settings | updated settings | `settingsService.updateSettings` |
-| E15 | _(future)_ `POST /items/transactions/import` or similar | Bearer | multipart workbook | TBD by backend | §8, not implemented now |
+| E15 | `POST /items/transactions/import` | Bearer, `admin` (`staff` also allowed by Go) | multipart: `file` (.xlsx ≤ 5 MB), `dry_run` (default `true`), `include_duplicates` | import summary (§8); `400 IMPORT_INVALID_FILE`, `422 IMPORT_INVALID_ROWS` (one `errors[]` item per row) | `transactionImportService.uploadTransactionImport` |
 
 `:c` ∈ `categories`, `transactions`, `kajian_schedules`, `khotib_schedules`,
 `weekly_verses`. Any other path returns `404 NOT_FOUND` ("Route not found").
@@ -1002,53 +1002,84 @@ decision changes them.
   match what the public sees. If admin should instead see totals that include drafts,
   change only the selector; no other code changes.
 
-## 8. Deferred: Excel import (backend-owned)
+## 8. Excel import (backend-owned, P12)
 
-**Not implemented in this migration.** The Astro client parsed the workbook in the browser
-and then sent one `POST /items/transactions` per row. That is replaced by a dedicated Go
-endpoint that receives the file, parses it and validates it. The React side only uploads the
-file and shows the result.
+The Astro client parsed the workbook in the browser and sent one `POST /items/transactions`
+per row, stopping at the first failure with no rollback. React instead uploads the file to
+the Go endpoint (E15), which parses, validates and checks for duplicates, then inserts every
+row or none in one database transaction. The parser is a port of Astro's
+`management.ts` L295–385 and lives in the backend
+(`internal/service/transaction_import_parser.go`).
 
-What is already in place for it after P6/P9:
+**Flow (stateless, two steps, same buttons as Astro):**
 
-- The "Impor Excel" item in the finance split menu, hidden behind
-  `FEATURE_TRANSACTION_IMPORT`.
-- The `import` → `create` permission mapping in `ManagementControl` (`transactions.create`).
-- The management dialog, which can host an `ImportForm` view next to the editor and
-  settings views.
-- `portalStore.refresh()`, to call after a successful import.
+1. "Validasi berkas" sends `dry_run=true`. Nothing is written. The preview reads
+   `Valid: N baris siap disimpan`, or `Valid: N baris terbaca (X baru, Y duplikat).` with
+   the duplicate list and the "Sertakan … duplikat" checkbox.
+2. "Simpan transaksi" sends the same file again with `dry_run=false` and
+   `include_duplicates`. The server parses and checks it again, so nothing is trusted
+   between the two calls. If the file was not validated first, Save validates it, and
+   stops when duplicates are found so the user can decide (as Astro did). On success the
+   dialog closes, the status bar reads `{n} transaksi berhasil diimpor.` and
+   `portalStore.refresh()` runs.
 
-To add once the backend endpoint exists (a new mini-phase, **P12**):
+**Response** (`200`, both modes):
+`{ dry_run, total, new, duplicates, saved, duplicate_rows: [{ line, date, type, via, category, description, amount, reason: "existing" | "file" }] }`.
 
-1. `ApiConstants.TRANSACTIONS_IMPORT` plus `transactionImportService.upload(file, options)`.
-   This is a multipart request; do not set the `Content-Type` header manually. The response
-   is mapped to a view model.
-2. `useTransactionImport` and `ImportForm`: file picker (`.xlsx,.xls`), upload, a
-   result/preview view, error display, then `refresh()`.
-3. Re-enable the skipped Playwright spec, adapted to the new endpoint.
+**Errors.** `ApiError.details` carries every `errors[]` item. The import view shows the
+backend's Indonesian messages only for the `IMPORT_*` codes.
 
-Behaviour to carry over into the **backend** endpoint. This is the Astro parser in
-`management.ts` lines 312–385 and 799–992; hand it to whoever builds the Go side:
+| status / code | when |
+|---|---|
+| `400 IMPORT_INVALID_FILE` | no file, over 5 MB, not .xlsx, no sheet, no `TANGGAL` header in the first 5 rows, a missing column, more than 500 rows, no rows |
+| `422 IMPORT_INVALID_ROWS` | one item per invalid row (`Baris N: …`, `extensions.line`, `extensions.field`), capped at 50 plus a `Dan N kesalahan lainnya.` item. Nothing is written. |
 
-- Maximum 5 MB and 500 rows.
+**Workbook rules** (unchanged from Astro unless marked):
+
 - Sheet `Rincian`, else `Sheet1`, else the first sheet.
-- The header row is the row containing `TANGGAL` within the first 5 rows.
-- Required columns: `TANGGAL`, `SOURCE` (or `VIA`), `UANG MASUK`, `UANG KELUAR`,
-  `KETERANGAN`, `KATEGORI`.
-- Dates may be Excel serials (respect `date1904`) or strings like "1 Januari 2026"
-  (Indonesian month names).
-- Each row needs exactly one positive amount; amounts are non-negative integer rupiah.
-- `type` comes from whichever amount column is filled. Default `status` is `published`.
-- Categories are matched case-insensitively to existing category names and must be
-  type-compatible (`in`/`out`/`both`).
-- Duplicates are detected on date, type, via, category, amount digits and description,
-  case-folded. Astro let the user choose whether to include them.
-- Errors are reported per row ("Baris {line}: …").
-- Astro saved row by row, stopped at the first failure and reported the saved count. A
-  backend endpoint can do better with all-or-nothing in one DB transaction; decide the
-  semantics in the backend design.
+- Columns `TANGGAL`, `SOURCE` (or `VIA`), `UANG MASUK`, `UANG KELUAR`, `KETERANGAN`,
+  `KATEGORI`, matched case-insensitively. When a header repeats, the first one wins.
+- Rows without a date are skipped.
+- Dates: an Excel serial (respecting `date1904`), `1 Januari 2026`, or `YYYY-MM-DD`.
+- Exactly one positive whole-rupiah amount per row; `type` comes from the column it is in.
+- Categories must exist and be type-compatible.
+- Status is always `published`.
+- Changed from Astro:
+  - **.xlsx only**; `.xls` is rejected.
+  - **Every invalid row is reported**, not just the first.
+  - Amount errors carry the `Baris N:` prefix.
+  - `25.000,00` is rejected instead of being read as 2.500.000.
+  - Line breaks in descriptions become spaces.
+  - Duplicates are checked against **all** stored rows (drafts too) and against earlier
+    rows of the same file (`reason: "file"`).
 
----
+**Example workbook.** The highlighted "Unduh template" panel above the file picker (React-only
+CSS `.import-template*` in `global.css`) downloads
+`public/excel/template-impor-keuangan.xlsx`. It has the sheet `Rincian`, headers in row 2,
+live totals in row 1, five example rows and dropdowns for SOURCE and KATEGORI. The category
+list beside the table (column H) is ignored on import. It is generated by
+`tools/build-import-template.py`, whose category list mirrors the backend seeder
+(`internal/seeders/categories.go`). Re-run it when categories change, because a category
+missing from the database fails the import.
+
+**Unknown outcome.** On a timeout or 5xx during the commit, Save stays disabled and
+"Periksa status terbaru" appears. Because the insert is all-or-nothing, a dry run of the same
+file settles it: if the rows that were new are now duplicates, the import happened and the
+dialog closes ("Impor sudah tersimpan dan diverifikasi. Tidak perlu mengulangi."). Otherwise
+Save is enabled again. `pendingMutation`/`inspectMutation` (single row) are not used.
+
+**Code:**
+
+- Frontend:
+  - `services/transaction-import.service.ts`
+  - `pages/management/components/ImportForm.tsx`
+  - the import section of `managementController.ts` (`openImport`, `validateImport`,
+    `saveImport`, `reconcileImport`)
+  - `IImportState` in `useManagementStore.ts`
+  - `api.ts`: no JSON `Content-Type` for `FormData`, a per-request `timeoutMs` (60 s for
+    import), and `ApiError.details`
+- Mock and specs: `tests/support/mock-api.ts` parses the multipart upload with
+  `@e965/xlsx`. The specs are in `tests/browser/management.spec.ts` (Excel import section).
 
 ## 9. As built (implementation record)
 
@@ -1110,8 +1141,8 @@ DOM, styles and rects match; such a case is reported as "flaky".
 | `npm run test:parity`                        | 100 cases (48 views + 52 states)         |
 | `docker build` + `docker run --read-only`    | gate runs in the image; `/healthz` 200, SPA fallback, 404 for missing assets, 1-year asset cache |
 
-The browser specs are the three Astro files ported to Go shapes (the Excel import spec is
-skipped, §8) plus: transaction type change, delete with confirm, category-in-use delete
+The browser specs are the three Astro files ported to Go shapes (the Excel import specs
+came with P12, §8) plus: transaction type change, delete with confirm, category-in-use delete
 block, unknown write outcome → reconcile, khotib date → edit or create, settings
 exclusions (select all / clear, single PATCH), wide dialog kept for "+ Tambah kategori",
 and two draft specs (visitors never receive drafts; admin sees "Draf" while every dashboard
@@ -1128,7 +1159,10 @@ Each is deliberate. The parity harness applies the visible ones to the Astro ref
 (`REFERENCE_ADJUSTMENTS` in `tests/support/parity.ts`) so everything else still compares
 exactly.
 
-1. **"Impor Excel" hidden** behind `FEATURE_TRANSACTION_IMPORT = false` (§8).
+1. **Excel import is parsed by the backend** (§8). The file picker accepts `.xlsx` only
+   (help text "(.xlsx)"); every invalid row is listed; the save is all-or-nothing; duplicates
+   include drafts and repeats within the file; an unknown outcome is checked with a dry run.
+   The parity suite does not open the import dialog, so no reference adjustment is needed.
 2. **Exclusion summary is correct on open.** Astro computed it before the toggles were in
    the form, so it read "Tidak ada kategori yang dikecualikan." until the first change.
 3. **Login dialog:** it closes on a successful sign-in and stays open on failure (with the
@@ -1156,7 +1190,6 @@ auto-clears; see also §6.
   the allowlist by `inspectMutation.test.ts`), a branch in `validateForm.ts`, a
   `ManagementButton` where it is managed, and fixture rows in `tests/support/fixture-data.ts`.
 - **Endpoint:** `ApiConstants.ts` + a service function; UI reaches it through a store or hook.
-- **Excel import (§8):** add `TRANSACTIONS_IMPORT` to `ApiConstants`, an `import` view in
-  `ManagementSection` (`TDialogMode` already has `'import'`, `#management-import-host`
-  exists), handle `action === 'import'` in `managementController.handleTrigger`, then flip
-  `FEATURE_TRANSACTION_IMPORT` and drop the first `REFERENCE_ADJUSTMENTS` entry.
+- **Dialog mode:** extend `TDialogMode`, render the view in `ManagementSection`, and branch
+  on the action in `managementController.handleTrigger` (the Excel import, §8, is the
+  latest example).

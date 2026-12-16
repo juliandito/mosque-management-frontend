@@ -13,4 +13,5 @@ export {
   subscribe,
 } from './session'
 export { ApiError, isApiError, isUnknownMutationOutcome } from './api-error'
+export type { IApiErrorDetail } from './api-error'
 export { apiBaseUrl } from './api'

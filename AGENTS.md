@@ -28,6 +28,7 @@ npm test               # Vitest unit tests
 npm run test:browser   # Playwright specs against a mocked Go API (tests/support/mock-api.ts)
 npm run test:parity    # Astro vs React parity (builds ../mosque-management-client too)
 python3 tools/astro-scope-css.py   # regenerate src/styles/sections from the Astro components
+python3 tools/build-import-template.py   # regenerate the Excel import example (needs openpyxl)
 ```
 
 Every change must pass `npm run lint && npm run build && npm test`; UI changes also
@@ -65,7 +66,7 @@ owns the flows (open create/edit, delete, save, settings, reconcile) and keeps m
 | an editable resource    | `constants/ResourceConstants.ts` (fields, `reconcileFilter` ⊆ filterable) + a branch in `pages/management/utils/validateForm.ts`              |
 | an endpoint             | `constants/ApiConstants.ts` + a service function                                                                                              |
 | a management dialog mode | `TDialogMode` in `store/useManagementStore.ts` + its view in `ManagementSection.tsx` (e.g. Excel import, doc §8)                             |
-| a feature flag          | `constants/FeatureFlags.ts` (`FEATURE_TRANSACTION_IMPORT` hides "Impor Excel")                                                               |
+| a feature flag          | `constants/FeatureFlags.ts` (`FEATURE_TRANSACTION_IMPORT` shows "Impor Excel"; the workbook is parsed by the Go API, doc §8)                 |
 
 ## Styles
 

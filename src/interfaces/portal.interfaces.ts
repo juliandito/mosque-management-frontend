@@ -72,6 +72,27 @@ export interface IAppSettingsApiItem {
   prayer_lng: number | null
 }
 
+/** POST /items/transactions/import response `data` (E15). */
+export interface ITransactionImportApiResult {
+  dry_run: boolean
+  total: number
+  new: number
+  duplicates: number
+  saved: number
+  duplicate_rows: ITransactionImportApiRow[]
+}
+
+export interface ITransactionImportApiRow {
+  line: number
+  date: string
+  type: string
+  via: string
+  category: string
+  description: string
+  amount: string | number
+  reason?: string
+}
+
 // ---------------------------------------------------------------------------
 // View models
 // ---------------------------------------------------------------------------
@@ -160,3 +181,30 @@ export interface IPortalState {
 }
 
 export type TDataSource = 'api' | 'fallback'
+
+/** Result of an Excel import upload: a dry run (validation) or a commit. */
+export interface ITransactionImportResult {
+  dryRun: boolean
+  /** Valid rows read from the workbook. */
+  total: number
+  /** Rows that are neither stored already nor repeated in the file. */
+  fresh: number
+  duplicates: number
+  /** Rows inserted (0 for a dry run). */
+  saved: number
+  duplicateRows: ITransactionImportRow[]
+}
+
+export interface ITransactionImportRow {
+  /** 1-based worksheet row. */
+  line: number
+  date: string
+  type: TTransactionType
+  via: string
+  category: string
+  description: string
+  /** Whole rupiah as a decimal string. */
+  amount: string
+  /** `existing`: already stored; `file`: repeats an earlier row of the workbook. */
+  reason: 'existing' | 'file'
+}

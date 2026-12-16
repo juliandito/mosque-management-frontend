@@ -272,6 +272,28 @@ dialog .actions { flex-wrap: wrap; }
   :root:not([data-theme="light"]) #management-dialog .import-status-ok { color: #7ee2a6; }
   :root:not([data-theme="light"]) #management-dialog .import-status-error { color: #f59a9a; }
 }
+/* React only: example-workbook download in the Excel import view (migration doc §8). */
+#management-dialog .import-template {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 14px;
+  padding: 12px 14px; border-radius: 14px;
+  border: 1px dashed color-mix(in srgb, var(--gr) 45%, var(--ln));
+  background: color-mix(in srgb, var(--gr) 7%, var(--sf));
+}
+#management-dialog .import-template-text { display: grid; gap: 2px; min-width: 0; flex: 1 1 220px; }
+#management-dialog .import-template-text strong { font-size: 14px; color: var(--tx); }
+#management-dialog .import-template-text span { font-size: 12.5px; color: var(--mu); }
+#management-dialog .import-template-link {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  height: 38px; padding: 0 16px; font-size: 13px; text-decoration: none;
+  border-color: var(--gr); color: var(--gr); background: var(--sf);
+}
+#management-dialog .import-template-link:hover {
+  text-decoration: none; background: color-mix(in srgb, var(--gr) 12%, var(--sf));
+}
+#management-dialog .import-template-link .button-icon { width: 16px; height: 16px; }
+@media (max-width: 520px) {
+  #management-dialog .import-template-link { flex: 1 1 100%; justify-content: center; }
+}
 #management-dialog .import-btn-ghost {
   height: 40px; padding: 0 18px; border-radius: 999px;
 }

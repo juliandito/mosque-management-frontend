@@ -82,6 +82,124 @@ function applyQuery(rows: Row[], url: URL): { data: Row[]; filterCount: number }
   return { data: result.slice((page - 1) * limit, page * limit), filterCount }
 }
 
+// ---------------------------------------------------------------------------
+// Excel import (POST /items/transactions/import): a small stand-in for the Go parser that
+// reads the uploaded workbook with @e965/xlsx. Header row 1 of `Rincian` (else the first
+// sheet), ISO dates, digit amounts; unknown categories are 422 row errors.
+// ---------------------------------------------------------------------------
+
+export interface IMultipartBody {
+  fields: Record<string, string>
+  file?: { name: string; bytes: Buffer }
+}
+
+function parseMultipart(buffer: Buffer, contentType: string): IMultipartBody {
+  const boundary = /boundary=(?:"([^"]+)"|([^;]+))/.exec(contentType)
+  const result: IMultipartBody = { fields: {} }
+  if (!boundary) return result
+  const raw = buffer.toString('latin1')
+  for (const part of raw.split(`--${boundary[1] ?? boundary[2]}`)) {
+    const end = part.indexOf('\r\n\r\n')
+    if (end < 0) continue
+    const head = part.slice(0, end)
+    const content = part.slice(end + 4).replace(/\r\n$/, '')
+    const name = /name="([^"]*)"/.exec(head)?.[1]
+    if (!name) continue
+    const filename = /filename="([^"]*)"/.exec(head)?.[1]
+    if (filename !== undefined)
+      result.file = { name: filename, bytes: Buffer.from(content, 'latin1') }
+    else result.fields[name] = Buffer.from(content, 'latin1').toString('utf8')
+  }
+  return result
+}
+
+const importKey = (row: Row) =>
+  [
+    String(row.date).slice(0, 10),
+    String(row.type).toLowerCase(),
+    String(row.via).toUpperCase(),
+    String(row.category).toLowerCase(),
+    String(row.amount),
+    String(row.description).trim().toLowerCase(),
+  ].join('\u0000')
+
+type TMockImportOutcome =
+  { data: Row; save: Row[] } | { status: number; errors: { message: string; extensions: Row }[] }
+
+async function mockImport(
+  form: IMultipartBody,
+  transactions: Row[],
+  categories: Row[],
+): Promise<TMockImportOutcome> {
+  const fileError = (message: string) => ({
+    status: 400,
+    errors: [{ message, extensions: { code: 'IMPORT_INVALID_FILE' } }],
+  })
+  if (!form.file) return fileError('Pilih berkas Excel terlebih dahulu.')
+  const xlsx = await import('@e965/xlsx')
+  const workbook = xlsx.read(form.file.bytes, { type: 'buffer' })
+  const sheet = workbook.Sheets.Rincian ?? workbook.Sheets[workbook.SheetNames[0]]
+  const records = xlsx.utils.sheet_to_json<Row>(sheet, { defval: '' })
+  const upper = (row: Row) =>
+    Object.fromEntries(Object.entries(row).map(([key, value]) => [key.trim().toUpperCase(), value]))
+  const rows: (Row & { line: number })[] = []
+  const errors: { message: string; extensions: Row }[] = []
+  records.forEach((record, index) => {
+    const cells = upper(record)
+    if (!String(cells.TANGGAL ?? '').trim()) return
+    const line = index + 2
+    const income = Number(String(cells['UANG MASUK'] || 0).replace(/[.,\s]/g, ''))
+    const expense = Number(String(cells['UANG KELUAR'] || 0).replace(/[.,\s]/g, ''))
+    const type = income > 0 ? 'in' : 'out'
+    const name = String(cells.KATEGORI ?? '').trim()
+    const category = categories.find(
+      (item) => String(item.name).toLowerCase() === name.toLowerCase(),
+    )
+    if (!category) {
+      errors.push({
+        message: `Baris ${line}: Kategori "${name}" tidak terdaftar.`,
+        extensions: { code: 'IMPORT_INVALID_ROWS', field: 'category', line },
+      })
+      return
+    }
+    rows.push({
+      line,
+      date: String(cells.TANGGAL),
+      type,
+      via: String(cells.SOURCE ?? cells.VIA).toUpperCase(),
+      category: category.name,
+      description: String(cells.KETERANGAN).trim(),
+      amount: String(income || expense),
+    })
+  })
+  if (errors.length) return { status: 422, errors }
+  if (!rows.length) return fileError('Lembar kerja tidak berisi transaksi.')
+  const existing = new Set(transactions.map(importKey))
+  const seen = new Set<string>()
+  const duplicateRows: Row[] = []
+  const save: Row[] = []
+  const includeDuplicates = form.fields.include_duplicates === 'true'
+  for (const { line, ...row } of rows) {
+    const key = importKey(row)
+    const reason = existing.has(key) ? 'existing' : seen.has(key) ? 'file' : ''
+    seen.add(key)
+    if (reason) duplicateRows.push({ line, ...row, reason })
+    if (!reason || includeDuplicates) save.push({ ...row, status: 'published' })
+  }
+  const dryRun = form.fields.dry_run !== 'false'
+  return {
+    save,
+    data: {
+      dry_run: dryRun,
+      total: rows.length,
+      new: rows.length - duplicateRows.length,
+      duplicates: duplicateRows.length,
+      saved: dryRun ? 0 : save.length,
+      duplicate_rows: duplicateRows,
+    },
+  }
+}
+
 export async function mockApi(page: Page, options: IMockApiOptions = {}): Promise<IMockApi> {
   const role = options.role === undefined ? 'admin' : options.role
   const store: Record<string, Row[]> = {
@@ -109,7 +227,15 @@ export async function mockApi(page: Page, options: IMockApiOptions = {}): Promis
     const method = request.method()
     if (method === 'OPTIONS') return route.fulfill({ status: 204, headers })
     const authorized = Boolean(request.headers().authorization)
-    const body = request.postData() ? request.postDataJSON() : undefined
+    const multipart = (request.headers()['content-type'] ?? '').startsWith('multipart/form-data')
+    const body = multipart
+      ? parseMultipart(
+          request.postDataBuffer() ?? Buffer.alloc(0),
+          request.headers()['content-type'],
+        )
+      : request.postData()
+        ? request.postDataJSON()
+        : undefined
     api.requests.push({ method, path, authorized, body })
     const failureIndex = failures.findIndex(
       (failure) => failure.method === method && failure.path === path,
@@ -153,6 +279,15 @@ export async function mockApi(page: Page, options: IMockApiOptions = {}): Promis
     if (path === '/items/app_settings') {
       if (method === 'PATCH') settings = { ...settings, ...(body as Row) }
       return json({ data: settings })
+    }
+    if (path === '/items/transactions/import' && method === 'POST') {
+      const form = body as IMultipartBody
+      const outcome = await mockImport(form, store.transactions, store.categories)
+      if ('errors' in outcome) return json({ errors: outcome.errors }, outcome.status)
+      if (form.fields.dry_run === 'false') {
+        for (const row of outcome.save) store.transactions.push({ id: ++nextId, ...row })
+      }
+      return json({ data: outcome.data })
     }
     const item = /^\/items\/(\w+)(?:\/([^/]+))?$/.exec(path)
     if (item && store[item[1]]) {

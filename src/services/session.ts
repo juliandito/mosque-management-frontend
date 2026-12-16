@@ -253,15 +253,16 @@ export async function apiRequest(
   init: RequestInit = {},
   authenticated = false,
   includeMeta = false,
+  timeoutMs?: number,
 ): Promise<unknown> {
-  if (!authenticated) return request(path, init, undefined, includeMeta)
+  if (!authenticated) return request(path, init, undefined, includeMeta, timeoutMs)
   const sessionGeneration = generation
   let current = tokens
   if (!current) throw new Error('Silakan masuk terlebih dahulu.')
   if (current.expiresAt <= Date.now() + 5_000) current = await refresh(sessionGeneration)
   if (generation !== sessionGeneration) throw new Error(sessionEnded)
   try {
-    const result = await request(path, init, current.accessToken, includeMeta)
+    const result = await request(path, init, current.accessToken, includeMeta, timeoutMs)
     if (generation !== sessionGeneration) throw new Error(sessionEnded)
     return result
   } catch (error) {
@@ -278,7 +279,7 @@ export async function apiRequest(
         : await refresh(sessionGeneration)
     if (generation !== sessionGeneration) throw new Error(sessionEnded, { cause: error })
     try {
-      const result = await request(path, init, next.accessToken, includeMeta)
+      const result = await request(path, init, next.accessToken, includeMeta, timeoutMs)
       if (generation !== sessionGeneration) throw new Error(sessionEnded, { cause: error })
       return result
     } catch (retryError) {

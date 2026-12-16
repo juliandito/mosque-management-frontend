@@ -1,6 +1,6 @@
-// Port of the Astro tests/browser/management.spec.ts (Excel import skipped: doc §8), plus the
-// editor, delete, reconcile and settings-dialog behaviours added in P9.
-import { expect, test } from '@playwright/test'
+// Port of the Astro tests/browser/management.spec.ts, plus the editor, delete, reconcile and
+// settings-dialog behaviours added in P9 and the backend-parsed Excel import (P12, doc §8).
+import { expect, test, type Page } from '@playwright/test'
 import { mockApi } from '../support/mock-api'
 import { signIn } from '../support/session'
 import { stabilize } from '../support/stabilize'
@@ -424,4 +424,173 @@ test('public finance pagination follows the server filter count', async ({ page 
   expect(
     api.requests.some((request) => request.path === '/items/transactions' && !request.authorized),
   ).toBe(true)
+})
+
+// ---------------------------------------------------------------------------
+// Excel import (POST /items/transactions/import, parsed by the backend)
+// ---------------------------------------------------------------------------
+
+async function openImport(page: Page) {
+  await page.goto('/#keuangan')
+  await signIn(page)
+  await page.locator('#tx-split-toggle').click()
+  await page.getByRole('menuitem', { name: 'Impor Excel' }).click()
+  await expect(page.locator('#management-dialog-title')).toHaveText('Impor Excel')
+}
+
+async function chooseWorkbook(page: Page, rows: Record<string, string>[]) {
+  const xlsx = await import('@e965/xlsx')
+  const workbook = xlsx.utils.book_new()
+  xlsx.utils.book_append_sheet(workbook, xlsx.utils.json_to_sheet(rows), 'Rincian')
+  const bytes = xlsx.write(workbook, { bookType: 'xlsx', type: 'array' })
+  await page.locator('#management-import-host input[type="file"]').setInputFiles({
+    name: 'transaksi.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(bytes),
+  })
+}
+
+const excelRow = (overrides: Record<string, string> = {}) => ({
+  Tanggal: '2026-11-21',
+  SOURCE: 'BRI',
+  'Uang Masuk': '25000',
+  'Uang Keluar': '0',
+  Keterangan: 'Donasi Excel',
+  Kategori: 'Infaq Jumat',
+  ...overrides,
+})
+
+const importRequests = (api: Awaited<ReturnType<typeof mockApi>>) =>
+  api.requests.filter((request) => request.path === '/items/transactions/import')
+
+test('an authorized manager imports validated transactions from the reference workbook format', async ({
+  page,
+}) => {
+  const api = await mockApi(page)
+  await openImport(page)
+  await chooseWorkbook(page, [excelRow()])
+  await page.getByRole('button', { name: 'Validasi berkas' }).click()
+  await expect(page.locator('#management-import-preview')).toHaveText(
+    'Valid: 1 baris siap disimpan',
+  )
+  expect(api.store.transactions.some((row) => row.description === 'Donasi Excel')).toBe(false)
+  await page.getByRole('button', { name: 'Simpan transaksi' }).click()
+  await expect(page.locator('#management-dialog')).toBeHidden()
+  await expect(page.locator('#management-status')).toHaveText('1 transaksi berhasil diimpor.')
+  await expect(page.locator('#finance-rows')).toContainText('Donasi Excel')
+  const uploads = importRequests(api)
+  expect(uploads.map((request) => (request.body as { fields: object }).fields)).toEqual([
+    { dry_run: 'true', include_duplicates: 'false' },
+    { dry_run: 'false', include_duplicates: 'false' },
+  ])
+  expect(uploads.every((request) => request.authorized)).toBe(true)
+})
+
+test('the import lists every invalid row reported by the backend and saves nothing', async ({
+  page,
+}) => {
+  const api = await mockApi(page)
+  await openImport(page)
+  await chooseWorkbook(page, [
+    excelRow({ Kategori: 'Zakat Fitrah' }),
+    excelRow({ Kategori: 'Tidak Ada' }),
+  ])
+  await page.getByRole('button', { name: 'Simpan transaksi' }).click()
+  const error = page.locator('#management-import-error')
+  await expect(error).toContainText('Baris 2: Kategori "Zakat Fitrah" tidak terdaftar.')
+  await expect(error).toContainText('Baris 3: Kategori "Tidak Ada" tidak terdaftar.')
+  await expect(page.locator('#management-import-preview')).toHaveText('')
+  await expect(page.locator('#management-dialog')).toBeVisible()
+  expect(importRequests(api)).toHaveLength(1)
+  expect(api.store.transactions.some((row) => row.description === 'Donasi Excel')).toBe(false)
+})
+
+test('duplicates are reported and saved only when the manager includes them', async ({ page }) => {
+  const api = await mockApi(page)
+  await openImport(page)
+  await chooseWorkbook(page, [
+    excelRow({
+      Tanggal: '2025-06-06',
+      SOURCE: 'CASH',
+      'Uang Masuk': '2.150.000',
+      Keterangan: 'Kotak infaq Jumat',
+    }),
+    excelRow(),
+  ])
+  await page.getByRole('button', { name: 'Simpan transaksi' }).click()
+  await expect(page.locator('#management-import-preview')).toHaveText(
+    'Valid: 2 baris terbaca (1 baru, 1 duplikat).',
+  )
+  const dupes = page.locator('#management-import-dupes')
+  await expect(dupes).toContainText(
+    'Peringatan: ditemukan 1 transaksi duplikat yang sudah ada di data.',
+  )
+  await expect(dupes.locator('li')).toHaveText([
+    'Baris 2: 2025-06-06 · CASH · Infaq Jumat · Masuk Rp 2.150.000 · Kotak infaq Jumat',
+  ])
+  // Saving stopped after validation so the duplicate decision could be made.
+  expect(importRequests(api)).toHaveLength(1)
+  await dupes.getByRole('checkbox').check()
+  await page.getByRole('button', { name: 'Simpan transaksi' }).click()
+  await expect(page.locator('#management-status')).toHaveText('2 transaksi berhasil diimpor.')
+  const commit = importRequests(api)[1]
+  expect((commit.body as { fields: object }).fields).toEqual({
+    dry_run: 'false',
+    include_duplicates: 'true',
+  })
+  expect(
+    api.store.transactions.filter((row) => row.description === 'Kotak infaq Jumat'),
+  ).toHaveLength(2)
+})
+
+test('an import with an unknown outcome is verified with a dry run of the same file', async ({
+  page,
+}) => {
+  const api = await mockApi(page)
+  await openImport(page)
+  await chooseWorkbook(page, [excelRow()])
+  await page.getByRole('button', { name: 'Validasi berkas' }).click()
+  await expect(page.locator('#management-import-preview')).toHaveText(
+    'Valid: 1 baris siap disimpan',
+  )
+  api.failNext({ method: 'POST', path: '/items/transactions/import', status: 503, apply: true })
+  await page.getByRole('button', { name: 'Simpan transaksi' }).click()
+  await expect(page.locator('#management-import-error')).toContainText(
+    'Hasil impor belum dapat dipastikan.',
+  )
+  await expect(page.getByRole('button', { name: 'Simpan transaksi' })).toBeDisabled()
+  const check = page.getByRole('button', { name: 'Periksa status terbaru' })
+  await expect(check).toBeVisible()
+  await check.click()
+  await expect(page.locator('#management-dialog')).toBeHidden()
+  await expect(page.locator('#management-status')).toHaveText(
+    'Impor sudah tersimpan dan diverifikasi. Tidak perlu mengulangi.',
+  )
+  expect(api.store.transactions.filter((row) => row.description === 'Donasi Excel')).toHaveLength(1)
+})
+
+test('the import dialog offers the example workbook for download', async ({ page }) => {
+  await mockApi(page)
+  await openImport(page)
+  const link = page.locator('#management-import-template')
+  await expect(link).toHaveText('Unduh template')
+  await expect(link).toBeVisible()
+  const [download] = await Promise.all([page.waitForEvent('download'), link.click()])
+  expect(download.suggestedFilename()).toBe('Template Impor Keuangan.xlsx')
+  const xlsx = await import('@e965/xlsx')
+  const path = await download.path()
+  const workbook = xlsx.read(await (await import('node:fs/promises')).readFile(path))
+  expect(workbook.SheetNames[0]).toBe('Rincian')
+  const rows = xlsx.utils.sheet_to_json<unknown[]>(workbook.Sheets.Rincian, { header: 1 })
+  expect(rows[1]).toEqual([
+    'TANGGAL',
+    'SOURCE',
+    'KATEGORI',
+    'UANG MASUK',
+    'UANG KELUAR',
+    'KETERANGAN',
+    undefined,
+    'DAFTAR KATEGORI',
+    'JENIS',
+  ])
 })

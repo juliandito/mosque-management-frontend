@@ -29,5 +29,6 @@ export class ApiConstants {
   // Settings singleton (E13–E14)
   static readonly APP_SETTINGS = '/items/app_settings'
 
-  // TRANSACTIONS_IMPORT: add when the backend import endpoint exists (migration doc §8).
+  // Excel workbook import, multipart (E15, migration doc §8)
+  static readonly TRANSACTIONS_IMPORT = '/items/transactions/import'
 }

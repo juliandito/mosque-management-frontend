@@ -1,13 +1,21 @@
 // Management flows. Port of Astro scripts/management.ts (openCreate, openEdit, removeItem,
-// submitForm, renderSettings, saveSettings, reconcile, refreshPermissions). DOM building is
+// submitForm, renderSettings, saveSettings, openImport, reconcile, refreshPermissions).
+// The Excel import uploads the workbook to the Go backend instead of parsing it here
+// (migration doc §8). DOM building is
 // replaced by store updates that ManagementSection renders; the order of permission checks,
 // requests, messages and the "unknown outcome" handling is unchanged.
 import { resourceFor, type IResource } from '@/constants/ResourceConstants'
 import type { TPermissionAction } from '@/interfaces/auth.interfaces'
-import type { ICategory, ISettings, TItemId } from '@/interfaces/portal.interfaces'
+import type {
+  ICategory,
+  ISettings,
+  ITransactionImportResult,
+  TItemId,
+} from '@/interfaces/portal.interfaces'
 import {
   getItemPermissions,
   getSessionGeneration,
+  isApiError,
   isSignedIn,
   isUnknownMutationOutcome,
   subscribe,
@@ -26,8 +34,10 @@ import {
   requirePermission,
 } from '@/services/permissions.service'
 import { readSettings, updateSettings } from '@/services/settings.service'
+import { uploadTransactionImport } from '@/services/transaction-import.service'
 import {
   useManagementStore,
+  type IImportState,
   type IManagementTrigger,
   type ISettingsDraft,
 } from '@/store/useManagementStore'
@@ -53,6 +63,10 @@ let activeIsSettings = false
 // Baselines the settings save compares against (Astro currentSettings/currentCategories).
 let currentSettings: ISettings | null = null
 let currentCategories: ICategory[] = []
+// An import commit whose outcome is unknown (timeout, 5xx): the file and how many new rows
+// it had, so a dry run can tell whether the all-or-nothing insert happened.
+let pendingImport: { file: File; expectedNew: number } | null = null
+let importing = false
 
 const store = useManagementStore
 const errorMessage = (error: unknown) =>
@@ -493,6 +507,240 @@ export async function saveSettings(
 }
 
 // ---------------------------------------------------------------------------
+// Excel import (Astro openImport / importTransactions; parsing moved to the backend)
+// ---------------------------------------------------------------------------
+
+const IMPORT_ERROR_CODES = ['IMPORT_INVALID_FILE', 'IMPORT_INVALID_ROWS']
+
+function setImport(patch: Partial<IImportState>): void {
+  const view = store.getState().importView
+  if (view) store.setState({ importView: { ...view, ...patch } })
+}
+
+/** The backend's per-row / per-file messages (Indonesian) when it rejected the workbook. */
+function importErrors(error: unknown): string[] {
+  if (isApiError(error)) {
+    const messages = error.details
+      .filter((detail) => IMPORT_ERROR_CODES.includes(detail.code) && detail.message)
+      .map((detail) => detail.message)
+    if (messages.length) return messages
+  }
+  return [errorMessage(error)]
+}
+
+function importPreview(result: ITransactionImportResult): string {
+  return result.duplicates
+    ? `Valid: ${result.total} baris terbaca (${result.fresh} baru, ${result.duplicates} duplikat).`
+    : `Valid: ${result.total} baris siap disimpan`
+}
+
+const transactionFields = () => resourceFor('transactions')?.fields.map((field) => field.key) ?? []
+
+export async function openImport(): Promise<void> {
+  if (writing) return
+  if (needsReconcile) {
+    // An import with an unknown outcome: reopen it so "Periksa status terbaru" is reachable.
+    if (pendingImport && store.getState().importView)
+      store.setState({ mode: 'import', title: 'Impor Excel', wide: false, open: true })
+    return
+  }
+  try {
+    await requirePermission('transactions', 'create', { fields: transactionFields() })
+    activeIsSettings = false
+    store.setState({
+      mode: 'import',
+      title: 'Impor Excel',
+      wide: false,
+      importView: {
+        renderId: ++renderId,
+        result: null,
+        includeDuplicates: false,
+        errors: [],
+        preview: '',
+        saveDisabled: false,
+        reconcileVisible: false,
+      },
+      open: true,
+    })
+  } catch (error) {
+    setStatus(errorMessage(error), true)
+  }
+}
+
+/** A different file was picked: forget the previous validation. */
+export function resetImport(): void {
+  if (pendingImport) return
+  setImport({
+    result: null,
+    includeDuplicates: false,
+    errors: [],
+    preview: '',
+    saveDisabled: false,
+  })
+}
+
+export function setImportIncludeDuplicates(include: boolean): void {
+  setImport({ includeDuplicates: include })
+}
+
+async function runImportValidation(
+  file: File | undefined,
+): Promise<ITransactionImportResult | null> {
+  setImport({ result: null, includeDuplicates: false, errors: [], preview: '' })
+  try {
+    if (!file) throw new Error('Pilih berkas Excel terlebih dahulu.')
+    const result = await uploadTransactionImport(file, { dryRun: true })
+    setImport({ result, preview: importPreview(result) })
+    return result
+  } catch (error) {
+    setImport({ errors: importErrors(error) })
+    return null
+  }
+}
+
+/** "Validasi berkas": dry run on the server, nothing is written. */
+export async function validateImport(file: File | undefined): Promise<void> {
+  if (importing || pendingImport) return
+  importing = true
+  try {
+    await runImportValidation(file)
+  } finally {
+    importing = false
+  }
+}
+
+/** "Simpan transaksi": validates first when needed, then inserts all rows or none. */
+export async function saveImport(file: File | undefined): Promise<void> {
+  if (writing || needsReconcile || importing) return
+  importing = true
+  try {
+    let result = store.getState().importView?.result ?? null
+    if (!result) {
+      result = await runImportValidation(file)
+      // Duplicates found: stop so the user can decide on the checkbox (as Astro did).
+      if (!result || result.duplicates > 0 || result.total === 0) return
+    }
+    const includeDuplicates = store.getState().importView?.includeDuplicates ?? false
+    const count = result.fresh + (includeDuplicates ? result.duplicates : 0)
+    if (count === 0) {
+      setImport({ errors: ['Tidak ada transaksi baru untuk disimpan.'] })
+      return
+    }
+    if (!file) {
+      setImport({ errors: ['Pilih berkas Excel terlebih dahulu.'] })
+      return
+    }
+    await commitImport(file, result, includeDuplicates, count)
+  } finally {
+    importing = false
+  }
+}
+
+async function commitImport(
+  file: File,
+  validated: ITransactionImportResult,
+  includeDuplicates: boolean,
+  count: number,
+): Promise<void> {
+  writing = true
+  let mutationStarted = false
+  setImport({ saveDisabled: true, errors: [], preview: `Menyimpan ${count} transaksi…` })
+  try {
+    await requirePermission('transactions', 'create', { fields: transactionFields() })
+    mutationStarted = true
+    pendingImport = { file, expectedNew: validated.fresh }
+    const committed = await uploadTransactionImport(file, { dryRun: false, includeDuplicates })
+    pendingImport = null
+    writing = false
+    closeDialog()
+    setStatus(`${committed.saved} transaksi berhasil diimpor.`)
+    try {
+      await refreshPortal()
+    } catch (error) {
+      setStatus(
+        `${committed.saved} transaksi berhasil diimpor, tetapi data portal gagal diperbarui: ${errorMessage(error)}`,
+        true,
+      )
+    }
+  } catch (error) {
+    const unknown = mutationStarted && isUnknownMutationOutcome(error)
+    if (unknown) {
+      needsReconcile = true
+    } else {
+      pendingImport = null
+    }
+    setImport({
+      // A rejected import wrote nothing: the file is validated again on the next save.
+      result: unknown ? validated : null,
+      preview: '',
+      errors: [
+        ...importErrors(error),
+        ...(unknown
+          ? ['Hasil impor belum dapat dipastikan. Periksa status sebelum memulai impor lain.']
+          : []),
+      ],
+      saveDisabled: unknown,
+      reconcileVisible: unknown,
+    })
+    setStatus(
+      unknown
+        ? 'Impor belum dapat dipastikan; periksa status terbaru.'
+        : 'Impor tidak selesai; tidak ada transaksi yang disimpan.',
+      true,
+    )
+  } finally {
+    writing = false
+  }
+}
+
+/**
+ * "Periksa status terbaru" after an import with an unknown outcome. The insert is all or
+ * nothing, so a dry run of the same file tells whether it happened: its new rows are now
+ * reported as duplicates.
+ */
+export async function reconcileImport(): Promise<void> {
+  const pending = pendingImport
+  if (!pending || writing || !isSignedIn()) return
+  writing = true
+  try {
+    const check = await uploadTransactionImport(pending.file, { dryRun: true })
+    let portalRefreshError = ''
+    try {
+      await refreshPortal()
+    } catch (error) {
+      portalRefreshError = ` Data portal belum diperbarui: ${errorMessage(error)}`
+    }
+    pendingImport = null
+    needsReconcile = false
+    if (pending.expectedNew > 0 && check.fresh === 0) {
+      closeDialog()
+      setStatus(
+        `Impor sudah tersimpan dan diverifikasi. Tidak perlu mengulangi.${portalRefreshError}`,
+      )
+      return
+    }
+    setImport({
+      result: check,
+      includeDuplicates: false,
+      preview: importPreview(check),
+      errors: [],
+      saveDisabled: false,
+      reconcileVisible: false,
+    })
+    setStatus(
+      check.fresh === pending.expectedNew
+        ? `Data terbaru memastikan impor belum diterapkan; Anda dapat mencoba kembali.${portalRefreshError}`
+        : `Data terbaru berhasil dimuat; periksa hasil validasi sebelum menyimpan.${portalRefreshError}`,
+      Boolean(portalRefreshError),
+    )
+  } catch (error) {
+    setStatus(`Data terbaru belum dapat dipastikan: ${errorMessage(error)}`, true)
+  } finally {
+    writing = false
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Reconcile
 // ---------------------------------------------------------------------------
 
@@ -511,6 +759,7 @@ function captureSettingsDraft(): ISettingsDraft | null {
 }
 
 export async function reconcile(): Promise<void> {
+  if (pendingImport) return reconcileImport()
   if (!isSignedIn() || writing) return
   const generation = getSessionGeneration()
   const draft = activeIsSettings ? captureSettingsDraft() : null
@@ -596,8 +845,9 @@ async function handleTrigger({ action, collection, id, date }: IManagementTrigge
     } catch (error) {
       setStatus(errorMessage(error), true)
     }
+  } else if (action === 'import' && resource?.collection === 'transactions') {
+    await openImport()
   }
-  // 'import' is deferred to a backend endpoint (doc §8).
 }
 
 let accessRequest = 0
@@ -638,7 +888,7 @@ export function startManagement(): () => void {
       sessionGeneration = generation
       currentCategories = []
       currentSettings = null
-      needsReconcile = needsReconcile || pendingMutation !== null
+      needsReconcile = needsReconcile || pendingMutation !== null || pendingImport !== null
       closeDialog()
     }
     if (isSignedIn()) void refreshPermissions()

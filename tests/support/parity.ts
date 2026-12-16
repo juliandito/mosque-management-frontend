@@ -29,12 +29,6 @@ export const REFERENCE_ADJUSTMENTS: { reason: string; apply: () => void }[] = [
     },
   },
   {
-    reason: '"Impor Excel" is hidden behind FEATURE_TRANSACTION_IMPORT (migration doc §8).',
-    apply: () => {
-      document.querySelector('[data-management-action="import"]')?.setAttribute('hidden', '')
-    },
-  },
-  {
     reason:
       'Astro computed the exclusion summary before the toggles were in the form, so it read ' +
       '"Tidak ada kategori yang dikecualikan." until the first change; React counts them at once.',
