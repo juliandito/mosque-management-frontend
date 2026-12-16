@@ -18,7 +18,10 @@ ARG NGINX_VERSION=1.30-alpine
 # ---------------------------------------------------------------------------
 # Stage 1 — dependencies (exact lockfile install, shared by the stages below)
 # ---------------------------------------------------------------------------
-FROM node:${NODE_VERSION} AS dependencies
+# The Node stages only produce static files, so they run on the build machine
+# ($BUILDPLATFORM): `--platform linux/amd64` on Apple Silicon needs no emulation. Only
+# the nginx runtime stage is built for the target platform.
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION} AS dependencies
 
 WORKDIR /build
 
@@ -29,7 +32,7 @@ RUN npm ci
 # ---------------------------------------------------------------------------
 # Stage 2 — gate: type check, lint and unit tests (never shipped)
 # ---------------------------------------------------------------------------
-FROM node:${NODE_VERSION} AS verify
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION} AS verify
 
 WORKDIR /build
 
