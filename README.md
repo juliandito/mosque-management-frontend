@@ -39,10 +39,17 @@ npm run test:parity                         # pixel/DOM parity against the Astro
 `test:parity` builds `../mosque-management-client` as the reference; both builds use the same
 mocked API and frozen time (Friday 13 November 2026, 10:15 WIB).
 
-## Deploy
+## Release and deploy
+
+Production images (this app and the Go backend) are built, versioned and pushed together
+from the backend repository: `make release TAG=1.0.0` in `../mosque-management-backend`.
+The full steps (versioning, GHCR, VPS deploy, rollback) are in
+[`../mosque-management-backend/docs/release.md`](../mosque-management-backend/docs/release.md).
 
 The image builds and tests the app, then serves `dist/` from an unprivileged nginx on port
 8080 with `/healthz`. `VITE_API_URL` is baked in at build time; rebuild when it changes.
+
+Standalone deploy on a single host, without the shared VPS proxy:
 
 ```bash
 cp .env.example .env          # VITE_API_URL=https://api.example.com
