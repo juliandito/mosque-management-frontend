@@ -46,6 +46,21 @@ export async function adjustReference(page: Page): Promise<void> {
   for (const adjustment of REFERENCE_ADJUSTMENTS) await page.evaluate(adjustment.apply)
 }
 
+/**
+ * The hero illustration is React's own (migration doc §9.5, 7), so its drawing cannot be
+ * compared. Empty it in both builds and level the two properties React overrides; its size and
+ * everything around it are still compared exactly.
+ */
+export async function blankScene(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const scene = document.querySelector<SVGElement>('.mosque-scene')
+    if (!scene) throw new Error('No .mosque-scene')
+    scene.replaceChildren()
+    scene.style.opacity = '1'
+    scene.style.right = '0'
+  })
+}
+
 export async function settle(page: Page): Promise<void> {
   await page.waitForLoadState('networkidle')
   // No hover state: a hovered control can keep a composited layer whose neighbours then
@@ -92,6 +107,7 @@ export async function openPortal(
   await expect(page.locator(`#${view}`)).toBeVisible()
   await settle(page)
   await adjustReference(page)
+  await blankScene(page)
   return page
 }
 

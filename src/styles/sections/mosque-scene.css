@@ -1,0 +1,76 @@
+/*
+ * Dashboard hero illustration (pages/dashboard/components/MosqueScene.tsx). Handwritten, not
+ * generated: the scene is a recorded deviation from the Astro app (migration doc §9.5). The
+ * svg's size and place in the hero still come from `.mosque-scene` in dashboard.css.
+ *
+ * Without animation the rules below give a complete still: three people spaced along the path,
+ * mid-step. That is what visitors who prefer reduced motion see.
+ */
+/* dashboard.css keeps rules for an earlier hero that dim the scene and, on phones, push the
+   minaret out of view. From 760px its own `right: 14px` is more specific and still applies. */
+#dashboard .mosque-scene { right: 0; opacity: 1; }
+
+.ms-walker { transform: translate(var(--ms-rest, 0), 128px); }
+.ms-moving-only { visibility: hidden; }
+.ms-thigh.ms-near { transform: rotate(-15deg); }
+.ms-thigh.ms-far { transform: rotate(15deg); }
+.ms-arm.ms-near { transform: rotate(14deg); }
+.ms-arm.ms-far { transform: rotate(-18deg); }
+.ms-arm.ms-carry { transform: rotate(-24deg); }
+.ms-door { opacity: .25; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /*
+   * Walking speed and step length are tied together so that feet do not slide. A leg is 14 units
+   * long and swings 24deg either way, so one step covers 2 * 14 * sin(24deg) = 11.4 units in half
+   * a cycle: 22.8 units/s for a 1 s cycle. The path from x = 8 to x = 286 then takes 12.2 s,
+   * which is 90.3% of the loop. Change one of these and the others must follow.
+   */
+  .mosque-scene { --ms-loop: 13.5s; }
+  .ms-walker {
+    --ms-cycle: calc(1s * var(--ms-scale, 1));
+    animation: ms-walk var(--ms-loop) linear calc(var(--ms-loop) / -4 * var(--ms-slot)) infinite;
+  }
+  .ms-moving-only { visibility: visible; }
+  .ms-body { animation: ms-bob calc(var(--ms-cycle) / 2) infinite; }
+  .ms-thigh { animation: ms-thigh var(--ms-cycle) infinite; }
+  .ms-shin { animation: ms-shin var(--ms-cycle) infinite; }
+  .ms-arm { animation: ms-arm var(--ms-cycle) ease-in-out infinite; }
+  .ms-arm.ms-carry { animation-name: ms-carry; }
+  .ms-thigh.ms-far, .ms-shin.ms-far, .ms-arm.ms-far { animation-delay: calc(var(--ms-cycle) / -2); }
+  .ms-star { animation: ms-twinkle 4.2s ease-in-out infinite; }
+  .ms-windows { animation: ms-glow 5s ease-in-out infinite; }
+  /* Four arrivals per loop; the peak falls when a walker steps through the door. */
+  .ms-door { animation: ms-door calc(var(--ms-loop) / 4) ease-in-out infinite; }
+}
+
+@keyframes ms-walk {
+  0% { transform: translate(8px, 128px); opacity: 0; }
+  6% { opacity: 1; }
+  90.3% { transform: translate(286px, 128px); }
+  93% { opacity: 1; }
+  98%, 100% { transform: translate(290px, 127.5px) scale(.78); opacity: 0; }
+}
+/* First half: foot on the ground, moving back at constant speed. Second half: swing forward. */
+@keyframes ms-thigh {
+  0% { transform: rotate(-24deg); animation-timing-function: linear; }
+  50% { transform: rotate(24deg); animation-timing-function: ease-in-out; }
+  82% { transform: rotate(-27deg); animation-timing-function: ease-out; }
+  100% { transform: rotate(-24deg); }
+}
+@keyframes ms-shin {
+  0%, 46% { transform: rotate(0); animation-timing-function: ease-out; }
+  66% { transform: rotate(46deg); animation-timing-function: ease-in-out; }
+  92%, 100% { transform: rotate(0); }
+}
+/* The hips drop by 14 * (1 - cos(24deg)) when the legs are furthest apart. */
+@keyframes ms-bob {
+  0% { transform: translateY(1.2px); animation-timing-function: ease-out; }
+  50% { transform: translateY(0); animation-timing-function: ease-in; }
+  100% { transform: translateY(1.2px); }
+}
+@keyframes ms-arm { 0%, 100% { transform: rotate(24deg); } 50% { transform: rotate(-24deg); } }
+@keyframes ms-carry { 0%, 100% { transform: rotate(-19deg); } 50% { transform: rotate(-28deg); } }
+@keyframes ms-twinkle { 50% { opacity: .25; } }
+@keyframes ms-glow { 50% { opacity: .78; } }
+@keyframes ms-door { 0%, 40% { opacity: .15; } 76% { opacity: .75; } 100% { opacity: .15; } }

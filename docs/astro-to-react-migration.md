@@ -1175,6 +1175,12 @@ exactly.
    Astro filtered on every payload key, which the Go API rejects (400).
 6. **Permission refresh** ignores a stale response when sessions change quickly (request
    counter); Astro applied whichever answer came last.
+7. **Hero illustration:** `MosqueScene.tsx` is redrawn and animated as people walking into the
+   mosque, with handwritten styles in `src/styles/sections/mosque-scene.css`. With reduced
+   motion it is a still with three people spaced along the path, as in the original prototype;
+   Astro stacks them on one spot. It is also no longer dimmed, nor cropped on phones. The
+   parity harness empties the scene in both builds (`blankScene`); `tests/browser/mosque-scene.spec.ts`
+   covers it instead.
 
 Kept on purpose (Astro behaviour, looks odd): the verified-save message after a settings
 save is cleared by the re-render that follows; the management status bar never

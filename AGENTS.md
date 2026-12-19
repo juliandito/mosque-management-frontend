@@ -76,6 +76,9 @@ of the same specificity that matches the section roots and excludes the hosts As
 at runtime (dynamic children had no cid). To change a style, change it the same way in both
 apps or record the deviation; regenerate, then run the parity suite.
 
+Exception: `src/styles/sections/mosque-scene.css` (the hero illustration, a recorded deviation)
+is handwritten and has no Astro counterpart.
+
 JSX text: write mixed text as one string (`` {`Label ${x}`} ``), not `Label {x}`: two text
 nodes change kerning and fail the pixel parity.
 
