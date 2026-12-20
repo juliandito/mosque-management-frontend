@@ -2,7 +2,7 @@
 // `syncManagementControls` (Astro scripts/app.ts) and `refreshPermissions` (management.ts).
 // The editor/settings flows plug in through `trigger` (P9); dialog modes are registered there.
 import { create } from 'zustand'
-import type { IResource } from '@/constants/ResourceConstants'
+import type { IResource, TSettingsTab } from '@/constants/ResourceConstants'
 import type { TEffectivePermissions } from '@/interfaces/auth.interfaces'
 import type {
   ICategory,
@@ -42,6 +42,8 @@ export interface IEditorState {
   khotibNames: string[]
   /** Delete button shown (item exists and the session may delete in this collection). */
   deleteVisible: boolean
+  /** Opened from the settings dialog: "Batal" and a successful write go back there. */
+  fromSettings: boolean
   /** Bumped on every render of the form, so uncontrolled inputs start from `values`. */
   renderId: number
 }
@@ -98,7 +100,12 @@ interface IManagementStore {
   editorError: string
   reconcileVisible: boolean
   saveDisabled: boolean
+  /** Selected settings tab. Kept here because SettingsView remounts on every render. */
+  settingsTab: TSettingsTab
+  /** Error line in the settings footer. */
   settingsMessage: string
+  /** Success line in the settings footer (the status toast is behind the open dialog). */
+  settingsNotice: string
   settingsSubmitDisabled: boolean
 }
 
@@ -118,7 +125,9 @@ export const useManagementStore = create<IManagementStore>()(() => ({
   editorError: '',
   reconcileVisible: false,
   saveDisabled: false,
+  settingsTab: 'profile',
   settingsMessage: '',
+  settingsNotice: '',
   settingsSubmitDisabled: false,
 }))
 

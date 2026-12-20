@@ -24,6 +24,13 @@ const kajianRow = (
   sort,
 })
 
+async function openSettings(page: Page) {
+  await page.goto('/#keuangan')
+  await signIn(page)
+  await page.locator('[data-management-action="settings"]').click()
+  await expect(page.locator('#management-settings-form')).toBeVisible()
+}
+
 test('a read-only signed-in user sees no CRUD controls', async ({ page }) => {
   await mockApi(page, { role: null })
   await page.goto('/#keuangan')
@@ -116,7 +123,7 @@ test('finance settings and kajian CRUD open from their relevant sections', async
   await signIn(page)
   await page.locator('[data-management-action="settings"]').click()
   await expect(page.locator('#management-settings-form')).toBeVisible()
-  await expect(page.locator('#management-settings-form')).toContainText('Pengecualian kategori')
+  await expect(page.locator('#management-settings-form')).toContainText('Identitas Masjid')
   await page
     .locator('#management-settings-form')
     .getByRole('button', { name: 'Tutup', exact: true })
@@ -232,6 +239,7 @@ test('a category still used by transactions cannot be deleted', async ({ page })
   await page.goto('/#keuangan')
   await signIn(page)
   await page.locator('[data-management-action="settings"]').click()
+  await page.getByRole('tab', { name: 'Kategori' }).click()
   page.on('dialog', (dialog) => void dialog.accept())
   await page
     .locator('.settings-category-row', { hasText: 'Infaq Jumat' })
@@ -241,6 +249,7 @@ test('a category still used by transactions cannot be deleted', async ({ page })
     'Kategori “Infaq Jumat” masih digunakan oleh 12 transaksi; penghapusan diblokir.',
   )
   await expect(page.locator('#management-status')).toHaveAttribute('role', 'alert')
+  await expect(page.locator('#management-settings-error')).toContainText('penghapusan diblokir.')
   expect(api.requests.some((request) => request.method === 'DELETE')).toBe(false)
 })
 
@@ -304,7 +313,7 @@ test('khotib dates open the existing schedule or a new one for that Friday', asy
   await expect(page.locator('#management-field-date')).toHaveValue('2026-11-20')
 })
 
-test('settings sections summarize exclusions and PATCH only the changed category', async ({
+test('the category tab summarizes exclusions and PATCH only the changed category', async ({
   page,
 }) => {
   const api = await mockApi(page)
@@ -315,19 +324,16 @@ test('settings sections summarize exclusions and PATCH only the changed category
   const form = page.locator('#management-settings-form')
   await expect(page.locator('#management-dialog')).toHaveClass(/is-settings/)
   await expect(form.getByRole('heading', { name: 'Identitas Masjid' })).toBeVisible()
-  await expect(form.getByRole('heading', { name: 'Pengecualian kategori' })).toBeVisible()
-  await expect(form.getByRole('heading', { name: 'Kategori', exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: 'Kategori' }).click()
+  await expect(form.getByRole('heading', { name: 'Kategori transaksi' })).toBeVisible()
+  await expect(form.locator('.settings-category-row')).toHaveCount(7)
   await expect(page.locator('#settings-excluded-count')).toHaveText(
-    '2 dari 7 kategori dikecualikan dari laporan pemasukan/pengeluaran.',
+    '2 dari 7 kategori dikecualikan.',
   )
 
   await form.getByRole('checkbox', { name: 'Infaq Jumat' }).check()
-  await expect(form.locator('.category-toggle', { hasText: 'Infaq Jumat' })).toHaveAttribute(
-    'data-checked',
-    'true',
-  )
   await expect(page.locator('#settings-excluded-count')).toHaveText(
-    '3 dari 7 kategori dikecualikan dari laporan pemasukan/pengeluaran.',
+    '3 dari 7 kategori dikecualikan.',
   )
   await form.getByRole('button', { name: 'Kosongkan' }).click()
   await expect(page.locator('#settings-excluded-count')).toHaveText(
@@ -335,7 +341,7 @@ test('settings sections summarize exclusions and PATCH only the changed category
   )
   await form.getByRole('button', { name: 'Pilih semua' }).click()
   await expect(page.locator('#settings-excluded-count')).toHaveText(
-    '7 dari 7 kategori dikecualikan dari laporan pemasukan/pengeluaran.',
+    '7 dari 7 kategori dikecualikan.',
   )
   await form.getByRole('button', { name: 'Kosongkan' }).click()
   await form.getByRole('checkbox', { name: 'Saldo Awal' }).check()
@@ -350,11 +356,178 @@ test('settings sections summarize exclusions and PATCH only the changed category
   expect(patches).toEqual([
     { method: 'PATCH', path: '/items/categories/2', authorized: true, body: { is_excluded: true } },
   ])
-  await expect(
-    form
-      .locator('.settings-category-row', { hasText: 'Infaq Jumat' })
-      .locator('.chip.ex', { hasText: 'Dikecualikan' }),
-  ).toBeVisible()
+  await expect(page.locator('#management-settings-notice')).toHaveText(
+    'Pengaturan berhasil disimpan dan data terbaru telah dimuat.',
+  )
+  await expect(page.getByRole('tab', { name: 'Kategori' })).toHaveAttribute('aria-selected', 'true')
+  await expect(form.getByRole('checkbox', { name: 'Infaq Jumat' })).toBeChecked()
+})
+
+test('settings tabs show one panel at a time and follow the arrow keys', async ({ page }) => {
+  await mockApi(page)
+  await openSettings(page)
+  const panels = page.locator('#management-settings-form [role="tabpanel"]:visible')
+  await expect(panels).toHaveCount(1)
+  await expect(page.locator('#settings-panel-profile')).toBeVisible()
+  const height = (await page.locator('#management-dialog').boundingBox())!.height
+
+  await page.getByRole('tab', { name: 'Waktu & Lokasi' }).click()
+  await expect(panels).toHaveCount(1)
+  await expect(page.locator('#settings-panel-time')).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('tab', { name: 'Kategori' })).toBeFocused()
+  await expect(page.locator('#settings-panel-categories')).toBeVisible()
+  expect((await page.locator('#management-dialog').boundingBox())!.height).toBe(height)
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('tab', { name: 'Profil' })).toBeFocused()
+  await page.keyboard.press('End')
+  await expect(page.locator('#settings-panel-categories')).toBeVisible()
+  await page.keyboard.press('Home')
+  await expect(page.locator('#settings-panel-profile')).toBeVisible()
+
+  // Reopening starts from the first tab.
+  await page.keyboard.press('End')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#management-dialog')).toBeHidden()
+  await page.locator('[data-management-action="settings"]').click()
+  await expect(page.locator('#settings-panel-profile')).toBeVisible()
+})
+
+test('one save sends the edits of every settings tab', async ({ page }) => {
+  const api = await mockApi(page)
+  await openSettings(page)
+  await page.getByLabel('Subjudul').fill('BPH Migas')
+  await page.getByRole('tab', { name: 'Waktu & Lokasi' }).click()
+  await page.getByLabel('Koreksi Tanggal Hijriyah (hari)').selectOption('1')
+  await page.getByRole('tab', { name: 'Kategori' }).click()
+  await page.getByRole('checkbox', { name: 'Donasi' }).check()
+  await page.locator('#management-settings-form').getByRole('button', { name: 'Simpan' }).click()
+  await expect(page.locator('#management-settings-notice')).toContainText('berhasil disimpan')
+  expect(
+    api.requests
+      .filter((request) => request.method === 'PATCH')
+      .map(({ path, body }) => [path, body]),
+  ).toEqual([
+    ['/items/categories/3', { is_excluded: true }],
+    ['/items/app_settings', { mosque_subtitle: 'BPH Migas', hijri_offset: 1 }],
+  ])
+})
+
+test('an invalid value in a hidden settings tab opens that tab', async ({ page }) => {
+  const api = await mockApi(page)
+  await openSettings(page)
+  const save = page.locator('#management-settings-form').getByRole('button', { name: 'Simpan' })
+  const latitude = page.getByLabel('Lintang Salat')
+  await page.getByRole('tab', { name: 'Waktu & Lokasi' }).click()
+  await latitude.fill('120')
+  await page.getByRole('tab', { name: 'Kategori' }).click()
+  await save.click()
+  await expect(latitude).toBeVisible()
+  await expect(page.locator('#management-settings-error')).toHaveText(
+    'Lintang Salat harus berada pada rentang -90 sampai 90.',
+  )
+
+  // Unparsable text is rejected by the browser itself, before the form is submitted.
+  await latitude.fill('')
+  await latitude.pressSequentially('-')
+  await page.getByRole('tab', { name: 'Kategori' }).click()
+  await save.click()
+  await expect(latitude).toBeVisible()
+  await expect(latitude).toBeFocused()
+  expect(api.requests.some((request) => request.method === 'PATCH')).toBe(false)
+})
+
+test('category create, edit and delete return to the category tab', async ({ page }) => {
+  const api = await mockApi(page)
+  await openSettings(page)
+  page.on('dialog', (dialog) => void dialog.accept())
+  const rows = page.locator('.settings-category-row')
+  const panel = page.locator('#settings-panel-categories')
+  const notice = page.locator('#management-settings-notice')
+  await page.getByLabel('Subjudul').fill('Belum disimpan')
+  await page.getByRole('tab', { name: 'Kategori' }).click()
+
+  await page.getByRole('button', { name: '+ Tambah kategori' }).click()
+  await page.locator('#management-field-name').fill('Wakaf')
+  await page.locator('#management-field-type').selectOption('in')
+  await page.locator('#management-save').click()
+  await expect(notice).toHaveText('Kategori berhasil disimpan.')
+  await expect(panel).toBeVisible()
+  await expect(page.locator('#management-dialog-title')).toHaveText('Pengaturan')
+  await expect(rows).toHaveCount(8)
+
+  await page.getByRole('button', { name: 'Ubah Wakaf' }).click()
+  await page.locator('#management-field-name').fill('Wakaf Tunai')
+  await page.locator('#management-save').click()
+  await expect(rows.filter({ hasText: 'Wakaf Tunai' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Hapus Wakaf Tunai' }).click()
+  await expect(notice).toHaveText('Kategori berhasil dihapus.')
+  await expect(rows).toHaveCount(7)
+  await expect(panel).toBeVisible()
+  expect(api.store.categories).toHaveLength(7)
+
+  await page.getByRole('tab', { name: 'Profil' }).click()
+  await expect(page.getByLabel('Subjudul')).toHaveValue('Belum disimpan')
+})
+
+test('cancelling the category editor keeps unsaved settings', async ({ page }) => {
+  await mockApi(page)
+  await openSettings(page)
+  await page.getByLabel('Subjudul').fill('Belum disimpan')
+  await page.getByRole('tab', { name: 'Kategori' }).click()
+  await page.getByRole('checkbox', { name: 'Donasi' }).check()
+  await page.getByRole('button', { name: 'Ubah Donasi' }).click()
+  await page.locator('#management-form').getByRole('button', { name: 'Batal' }).click()
+  await expect(page.locator('#settings-panel-categories')).toBeVisible()
+  await expect(page.locator('#management-dialog-title')).toHaveText('Pengaturan')
+  await expect(page.getByRole('checkbox', { name: 'Donasi' })).toBeChecked()
+  await page.getByRole('tab', { name: 'Profil' }).click()
+  await expect(page.getByLabel('Subjudul')).toHaveValue('Belum disimpan')
+})
+
+test('an exclusion saved in the editor is not undone by the next settings save', async ({
+  page,
+}) => {
+  const api = await mockApi(page)
+  await openSettings(page)
+  await page.getByRole('tab', { name: 'Kategori' }).click()
+  await page.getByRole('checkbox', { name: 'Sarana' }).check()
+  await page.getByRole('button', { name: 'Ubah Donasi' }).click()
+  await page.locator('#management-field-is_excluded').selectOption('true')
+  await page.locator('#management-save').click()
+  await expect(page.locator('#management-settings-notice')).toHaveText(
+    'Kategori berhasil disimpan.',
+  )
+  await expect(page.getByRole('checkbox', { name: 'Donasi' })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: 'Sarana' })).toBeChecked()
+  await page.locator('#management-settings-form').getByRole('button', { name: 'Simpan' }).click()
+  await expect(page.locator('#management-settings-notice')).toContainText('Pengaturan berhasil')
+  const excluded = api.store.categories.filter((row) => row.is_excluded).map((row) => row.name)
+  expect(excluded).toEqual(['Saldo Awal', 'Donasi', 'Sarana', 'Pindah Buku'])
+})
+
+test('an unknown category write can be checked without leaving settings', async ({ page }) => {
+  const api = await mockApi(page)
+  await openSettings(page)
+  await page.getByRole('tab', { name: 'Kategori' }).click()
+  await page.getByRole('button', { name: '+ Tambah kategori' }).click()
+  await page.locator('#management-field-name').fill('Wakaf')
+  await page.locator('#management-field-type').selectOption('in')
+  api.failNext({ method: 'POST', path: '/items/categories', status: 503, apply: true })
+  await page.locator('#management-save').click()
+  await expect(page.locator('#management-error')).toContainText('belum dapat dipastikan')
+  await page.locator('#management-form').getByRole('button', { name: 'Batal' }).click()
+  const check = page
+    .locator('#management-settings-form')
+    .getByRole('button', { name: 'Periksa status terbaru' })
+  await check.click()
+  await expect(page.locator('#management-settings-notice')).toContainText(
+    'Perubahan sudah tersimpan dan diverifikasi.',
+  )
+  await expect(check).toBeHidden()
+  await expect(page.locator('.settings-category-row')).toHaveCount(8)
+  expect(api.store.categories.filter((row) => row.name === 'Wakaf')).toHaveLength(1)
 })
 
 test('adding a category from settings keeps the wide dialog', async ({ page }) => {
@@ -362,6 +535,7 @@ test('adding a category from settings keeps the wide dialog', async ({ page }) =
   await page.goto('/#keuangan')
   await signIn(page)
   await page.locator('[data-management-action="settings"]').click()
+  await page.getByRole('tab', { name: 'Kategori' }).click()
   await page.getByRole('button', { name: '+ Tambah kategori' }).click()
   await expect(page.locator('#management-dialog-title')).toHaveText('Tambah Kategori')
   await expect(page.locator('#management-editor-view')).toBeVisible()
@@ -372,32 +546,44 @@ test('adding a category from settings keeps the wide dialog', async ({ page }) =
   await expect(page.locator('#management-dialog')).not.toHaveClass(/is-settings/)
 })
 
-test('settings dialog fits a 390px viewport and keeps its save action reachable', async ({
-  page,
-}) => {
-  await mockApi(page)
-  await page.goto('/#keuangan')
-  await signIn(page)
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.locator('[data-management-action="settings"]').click()
+for (const width of [320, 390]) {
+  test(`settings dialog fits a ${width}px viewport and keeps its actions reachable`, async ({
+    page,
+  }) => {
+    await mockApi(page)
+    await page.goto('/#keuangan')
+    await signIn(page)
+    await page.setViewportSize({ width, height: 844 })
+    await page.locator('[data-management-action="settings"]').click()
 
-  const dialog = page.locator('#management-dialog')
-  await expect(dialog).toBeVisible()
-  const box = await dialog.boundingBox()
-  expect(box).not.toBeNull()
-  expect(box!.width).toBeLessThanOrEqual(390)
-  expect(box!.x).toBeGreaterThanOrEqual(0)
-  await expect(dialog.getByRole('button', { name: 'Tutup dialog' })).toBeVisible()
-  await expect(
-    page.locator('#management-settings-form').getByRole('button', { name: 'Simpan' }),
-  ).toBeInViewport()
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
-    true,
-  )
+    const dialog = page.locator('#management-dialog')
+    await expect(dialog).toBeVisible()
+    const box = await dialog.boundingBox()
+    expect(box).not.toBeNull()
+    expect(box!.width).toBeLessThanOrEqual(width)
+    expect(box!.x).toBeGreaterThanOrEqual(0)
+    await expect(dialog.getByRole('button', { name: 'Tutup dialog' })).toBeVisible()
+    for (const name of ['Profil', 'Waktu & Lokasi', 'Kategori']) {
+      await dialog.getByRole('tab', { name }).click()
+      const body = dialog.locator('.management-dialog-body')
+      await body.evaluate((element) => element.scrollTo(0, element.scrollHeight))
+      for (const tab of await dialog.getByRole('tab').all())
+        await expect(tab).toBeInViewport({ ratio: 1 })
+      await expect(
+        page.locator('#management-settings-form').getByRole('button', { name: 'Simpan' }),
+      ).toBeInViewport({ ratio: 1 })
+      expect(await body.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+        true,
+      )
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true)
 
-  await dialog.getByRole('button', { name: 'Tutup dialog' }).click()
-  await expect(dialog).toBeHidden()
-})
+    await dialog.getByRole('button', { name: 'Tutup dialog' }).click()
+    await expect(dialog).toBeHidden()
+  })
+}
 
 test('public finance pagination follows the server filter count', async ({ page }) => {
   const transactions = Array.from({ length: 30 }, (_, index) => {

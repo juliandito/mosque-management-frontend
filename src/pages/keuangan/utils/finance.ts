@@ -32,8 +32,13 @@ export const MONTHS_LONG = [
   'Desember',
 ]
 
+/** How many years (current included) the year select always offers. */
+const YEAR_SPAN = 5
+
 export interface IFinanceFilters {
   year: string
+  /** Two digits ("01".."12"), or empty for the whole year. */
+  month: string
   type: string
   via: string
   category: string
@@ -56,12 +61,41 @@ const newestFirst = (a: ITransaction, b: ITransaction) =>
   dayKey(b).localeCompare(dayKey(a)) ||
   String(b.id).localeCompare(String(a.id), 'en', { numeric: true })
 
-export function yearOptions(transactions: ITransaction[], currentYear: number): string[] {
-  return [...new Set([String(currentYear), ...transactions.map((tx) => dayKey(tx).slice(0, 4))])]
-    .filter((year) => /^\d{4}$/.test(year))
-    .sort()
-    .reverse()
+export interface IYearOption {
+  year: string
+  hasData: boolean
 }
+
+/** Every year from the oldest to the newest one needed, newest first and without gaps. */
+export function yearOptions(transactions: ITransaction[], currentYear: number): IYearOption[] {
+  const dataYears = new Set(
+    transactions.map((tx) => dayKey(tx).slice(0, 4)).filter((year) => /^\d{4}$/.test(year)),
+  )
+  const known = [...dataYears].map(Number)
+  const newest = Math.max(currentYear, ...known)
+  const oldest = Math.min(currentYear - YEAR_SPAN + 1, ...known)
+  return Array.from({ length: newest - oldest + 1 }, (_, index) => {
+    const year = String(newest - index).padStart(4, '0')
+    return { year, hasData: dataYears.has(year) }
+  })
+}
+
+/** First and last calendar day of the selected month, or of the year when no month is set. */
+export function periodRange({ year, month }: Pick<IFinanceFilters, 'year' | 'month'>): {
+  from: string
+  to: string
+} {
+  if (!month) return { from: `${year}-01-01`, to: `${year}-12-31` }
+  const lastDay = new Date(Date.UTC(Number(year), Number(month), 0)).getUTCDate()
+  return { from: `${year}-${month}-01`, to: `${year}-${month}-${lastDay}` }
+}
+
+/** "Maret 2025", or "tahun 2025" when no month is set. */
+export const periodLabel = ({ year, month }: Pick<IFinanceFilters, 'year' | 'month'>) =>
+  month ? `${MONTHS_LONG[Number(month) - 1]} ${year}` : `tahun ${year}`
+
+export const inPeriod = (tx: ITransaction, range: { from: string; to: string }) =>
+  dayKey(tx) >= range.from && dayKey(tx) <= range.to
 
 export function categoryOptions(
   incomeNames: string[],
@@ -78,10 +112,11 @@ export function filterTransactions(
   filters: IFinanceFilters,
 ): ITransaction[] {
   const query = filters.search.trim().toLocaleLowerCase('id')
+  const range = periodRange(filters)
   return transactions
     .filter(
       (tx) =>
-        dayKey(tx).startsWith(`${filters.year}-`) &&
+        inPeriod(tx, range) &&
         (!filters.type || tx.type === filters.type) &&
         (!filters.via || tx.via === filters.via) &&
         (!filters.category || tx.category === filters.category) &&
@@ -92,8 +127,9 @@ export function filterTransactions(
 
 /** Server-side equivalent of `filterTransactions` (Go allow-listed fields only). */
 export function serverFilter(filters: IFinanceFilters): Record<string, Record<string, unknown>> {
+  const { from, to } = periodRange(filters)
   const result: Record<string, Record<string, unknown>> = {
-    date: { _gte: `${filters.year}-01-01`, _lte: `${filters.year}-12-31` },
+    date: { _gte: from, _lte: to },
   }
   if (filters.type) result.type = { _eq: filters.type }
   if (filters.via) result.via = { _eq: filters.via }

@@ -6,7 +6,13 @@ import { useManagementStore } from '@/store/useManagementStore'
 import { EditorFields } from './components/EditorFields'
 import { ImportForm } from './components/ImportForm'
 import { SettingsView } from './components/SettingsView'
-import { reconcile, removeItem, startManagement, submitEditor } from './managementController'
+import {
+  reconcile,
+  removeItem,
+  returnToSettings,
+  startManagement,
+  submitEditor,
+} from './managementController'
 import { readInput } from './utils/validateForm'
 
 const icon = {
@@ -63,6 +69,7 @@ export function ManagementSection() {
       <Dialog
         id="management-dialog"
         className={wide ? 'is-settings' : undefined}
+        data-mode={mode}
         aria-labelledby="management-dialog-title"
         open={open}
         onClose={closeDialog}
@@ -123,7 +130,12 @@ export function ManagementSection() {
                   </button>
                 </div>
                 <div className="management-actions-end">
-                  <button className="button" type="button" data-management-close>
+                  <button
+                    className="button"
+                    type="button"
+                    data-management-close={editor?.fromSettings ? undefined : true}
+                    onClick={editor?.fromSettings ? returnToSettings : undefined}
+                  >
                     <svg {...icon}>
                       <path d="m6 6 12 12M18 6 6 18" />
                     </svg>

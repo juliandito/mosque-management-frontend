@@ -10,6 +10,17 @@ export interface ICategoryChange {
   value: boolean
 }
 
+/** Invalid settings value; `key` is the field, so the dialog can open the tab that holds it. */
+export class SettingsFieldError extends Error {
+  readonly key: string
+
+  constructor(key: string, message: string) {
+    super(message)
+    this.name = 'SettingsFieldError'
+    this.key = key
+  }
+}
+
 export function changedSettings(
   read: (key: string) => string,
   current: ISettings,
@@ -21,10 +32,11 @@ export function changedSettings(
     if (field.key === 'hijri_offset') {
       const offset = Number(value)
       if (!Number.isInteger(offset) || offset < -2 || offset > 2)
-        throw new Error('Koreksi Hijriyah harus -2 hingga +2 hari.')
+        throw new SettingsFieldError(field.key, 'Koreksi Hijriyah harus -2 hingga +2 hari.')
       if (offset !== previous) changed[field.key] = offset
     } else if (field.key === 'last_updated') {
-      if (value && !validDate(value)) throw new Error('Tanggal pembaruan tidak valid.')
+      if (value && !validDate(value))
+        throw new SettingsFieldError(field.key, 'Tanggal pembaruan tidak valid.')
       if ((value || null) !== previous) changed[field.key] = value || null
     } else if (field.key === 'prayer_lat' || field.key === 'prayer_lng') {
       if (value) {
@@ -32,7 +44,10 @@ export function changedSettings(
         const min = field.key === 'prayer_lat' ? -90 : -180
         const max = field.key === 'prayer_lat' ? 90 : 180
         if (!Number.isFinite(coordinate) || coordinate < min || coordinate > max) {
-          throw new Error(`${field.label} harus berada pada rentang ${min} sampai ${max}.`)
+          throw new SettingsFieldError(
+            field.key,
+            `${field.label} harus berada pada rentang ${min} sampai ${max}.`,
+          )
         }
         if (coordinate !== previous) changed[field.key] = coordinate
       } else if (previous !== null) changed[field.key] = null
@@ -42,10 +57,13 @@ export function changedSettings(
         try {
           url = new URL(value)
         } catch {
-          throw new Error('URL YouTube tidak valid.')
+          throw new SettingsFieldError(field.key, 'URL YouTube tidak valid.')
         }
         if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
-          throw new Error('URL harus menggunakan HTTP/HTTPS tanpa kredensial.')
+          throw new SettingsFieldError(
+            field.key,
+            'URL harus menggunakan HTTP/HTTPS tanpa kredensial.',
+          )
         }
       }
       if ((value || null) !== previous) changed[field.key] = value || null

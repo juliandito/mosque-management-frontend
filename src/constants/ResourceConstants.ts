@@ -184,26 +184,44 @@ export const SETTINGS_FIELDS: readonly IField[] = [
   },
 ]
 
+export type TSettingsTab = 'profile' | 'time' | 'categories'
+
+/** Tabs of the settings dialog, in order. `categories` holds the category list. */
+export const SETTINGS_TABS: readonly { id: TSettingsTab; label: string }[] = [
+  { id: 'profile', label: 'Profil' },
+  { id: 'time', label: 'Waktu & Lokasi' },
+  { id: 'categories', label: 'Kategori' },
+]
+
 export const SETTINGS_GROUPS: readonly {
+  tab: TSettingsTab
   title: string
   description: string
   keys: readonly string[]
 }[] = [
   {
+    tab: 'profile',
     title: 'Identitas Masjid',
     description: 'Nama, alamat, dan kanal YouTube yang tampil di portal.',
     keys: ['mosque_name', 'mosque_subtitle', 'address', 'youtube_url'],
   },
   {
+    tab: 'time',
     title: 'Tanggal & Waktu',
     description: 'Penyesuaian tanggal Hijriyah dan tanggal pembaruan data.',
     keys: ['hijri_offset', 'last_updated'],
   },
   {
+    tab: 'time',
     title: 'Lokasi Salat',
     description: 'Koordinat dipakai untuk perkiraan jadwal salat Jakarta Selatan.',
     keys: ['prayer_lat', 'prayer_lng'],
   },
 ]
+
+/** Tab that shows a settings field. */
+export function settingsTabOf(key: string): TSettingsTab | undefined {
+  return SETTINGS_GROUPS.find((group) => group.keys.includes(key))?.tab
+}
 
 export const FULL_WIDTH_SETTINGS = new Set(['address', 'youtube_url'])

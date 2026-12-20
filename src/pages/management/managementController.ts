@@ -4,7 +4,7 @@
 // (migration doc §8). DOM building is
 // replaced by store updates that ManagementSection renders; the order of permission checks,
 // requests, messages and the "unknown outcome" handling is unchanged.
-import { resourceFor, type IResource } from '@/constants/ResourceConstants'
+import { resourceFor, settingsTabOf, type IResource } from '@/constants/ResourceConstants'
 import type { TPermissionAction } from '@/interfaces/auth.interfaces'
 import type {
   ICategory,
@@ -46,6 +46,7 @@ import { inspectMutation, type IPendingMutation } from './utils/inspectMutation'
 import {
   changedExclusions,
   changedSettings,
+  SettingsFieldError,
   toCategory,
   type ICategoryChange,
 } from './utils/settings'
@@ -60,6 +61,8 @@ let requestSequence = 0
 let renderId = 0
 let sessionGeneration = -1
 let activeIsSettings = false
+// Settings scroll position while an editor opened from there is shown.
+let settingsScroll = 0
 // Baselines the settings save compares against (Astro currentSettings/currentCategories).
 let currentSettings: ISettings | null = null
 let currentCategories: ICategory[] = []
@@ -74,6 +77,12 @@ const errorMessage = (error: unknown) =>
 
 export function setStatus(text: string, isError = false): void {
   store.setState({ status: { text, isError } })
+}
+
+/** Error toast, repeated in the settings footer while that view is open (it covers the toast). */
+function reportError(text: string): void {
+  setStatus(text, true)
+  if (activeIsSettings) store.setState({ settingsMessage: text, settingsNotice: '' })
 }
 
 function closeDialog(): void {
@@ -143,6 +152,9 @@ async function renderForm(
   itemIdValue: TItemId | null,
   editing: Row | null,
 ) {
+  const { open, mode } = store.getState()
+  const fromSettings = open && mode === 'settings'
+  if (fromSettings) settingsScroll = dialogBody()?.scrollTop ?? 0
   showEditorView()
   const transactionCategories =
     resource.collection === 'transactions' ? await loadTransactionCategories() : []
@@ -158,6 +170,7 @@ async function renderForm(
       transactionCategories,
       khotibNames,
       deleteVisible: Boolean(values.id) && access(resource.collection, 'delete') !== 'none',
+      fromSettings,
       renderId: ++renderId,
     },
     editorError: '',
@@ -174,7 +187,7 @@ export async function openCreate(resource: IResource, initialValues: Row = {}): 
     })
     await renderForm(resource, initialValues, null, null)
   } catch (error) {
-    setStatus(errorMessage(error), true)
+    reportError(errorMessage(error))
   }
 }
 
@@ -193,7 +206,51 @@ export async function openEdit(resource: IResource, id: TItemId): Promise<void> 
     }
     await renderForm(resource, detail, id, detail)
   } catch (error) {
-    setStatus(errorMessage(error), true)
+    reportError(errorMessage(error))
+  }
+}
+
+/** "Batal" in an editor opened from settings. The settings form is still mounted (hidden), so
+ * its unsaved inputs are kept without reloading. */
+export function returnToSettings(): void {
+  const { settings } = store.getState()
+  if (writing || !settings) return
+  activeIsSettings = true
+  store.setState({
+    mode: 'settings',
+    title: 'Pengaturan',
+    settings: { ...settings, scroll: settingsScroll },
+  })
+}
+
+/** Reloads the settings view after a write that started there. Returns the failure, if any. */
+async function reloadSettings(draft: ISettingsDraft | null): Promise<string> {
+  try {
+    await renderSettings(draft)
+    return ''
+  } catch (error) {
+    closeDialog()
+    return ` Pengaturan gagal dimuat ulang: ${errorMessage(error)}`
+  }
+}
+
+/** After a successful create, edit or delete: back to settings if it started there, else close. */
+async function finishWrite(done: string, fromSettings: boolean, id: TItemId | null): Promise<void> {
+  const returning = fromSettings && store.getState().open
+  const draft = returning ? captureSettingsDraft(id) : null
+  if (!returning) closeDialog()
+  setStatus(`${done}.`)
+  const reloadFailure = returning ? await reloadSettings(draft) : ''
+  let failure = ''
+  try {
+    await refreshPortal()
+  } catch (error) {
+    failure = `, tetapi data portal gagal diperbarui: ${errorMessage(error)}`
+  }
+  if (failure || reloadFailure) reportError(`${done}${failure}.${reloadFailure}`)
+  else {
+    setStatus(`${done}.`)
+    if (returning) store.setState({ settingsNotice: `${done}.` })
   }
 }
 
@@ -210,6 +267,9 @@ async function categoryUsage(name: string): Promise<number> {
 export async function removeItem(resource: IResource, item: Row): Promise<void> {
   if (writing || needsReconcile) return
   let mutationStarted = false
+  const { mode, editor } = store.getState()
+  const fromSettings = mode === 'settings' || (mode === 'editor' && Boolean(editor?.fromSettings))
+  store.setState({ settingsMessage: '', settingsNotice: '' })
   try {
     const id = itemId(item)
     await requirePermission(resource.collection, 'delete', { itemId: id })
@@ -232,24 +292,14 @@ export async function removeItem(resource: IResource, item: Row): Promise<void> 
     pendingMutation = { action: 'delete', collection: resource.collection, id }
     await deleteItem(resource.collection, id)
     pendingMutation = null
-    closeDialog()
-    setStatus(`${resource.title} berhasil dihapus.`)
-    try {
-      await refreshPortal()
-    } catch (error) {
-      setStatus(
-        `${resource.title} berhasil dihapus, tetapi data portal gagal diperbarui: ${errorMessage(error)}`,
-        true,
-      )
-    }
+    await finishWrite(`${resource.title} berhasil dihapus`, fromSettings, id)
   } catch (error) {
     if (mutationStarted && isUnknownMutationOutcome(error)) {
       needsReconcile = true
       store.setState({ reconcileVisible: true })
     } else if (mutationStarted) pendingMutation = null
-    setStatus(
+    reportError(
       errorMessage(error) + (needsReconcile ? ' Muat ulang data sebelum mencoba kembali.' : ''),
-      true,
     )
   } finally {
     writing = false
@@ -303,16 +353,7 @@ export async function submitEditor(read: (key: string) => string): Promise<void>
         'Sesi berubah setelah perubahan dikirim. Muat ulang data untuk memastikan hasilnya.',
       )
     }
-    closeDialog()
-    setStatus(`${resource.title} berhasil disimpan.`)
-    try {
-      await refreshPortal()
-    } catch (error) {
-      setStatus(
-        `${resource.title} berhasil disimpan, tetapi data portal gagal diperbarui: ${errorMessage(error)}`,
-        true,
-      )
-    }
+    await finishWrite(`${resource.title} berhasil disimpan`, editor.fromSettings, activeItemId)
   } catch (error) {
     if (mutationStarted && isUnknownMutationOutcome(error)) {
       needsReconcile = true
@@ -344,8 +385,10 @@ export async function renderSettings(draft: ISettingsDraft | null = null): Promi
   const generation = getSessionGeneration()
   setStatus('Memuat pengaturan dan kategori…')
   activeIsSettings = true
-  const wasOpen = store.getState().open
-  const previousScroll = wasOpen ? (dialogBody()?.scrollTop ?? 0) : 0
+  const { open: wasOpen, mode: previousMode } = store.getState()
+  let previousScroll = 0
+  if (wasOpen)
+    previousScroll = previousMode === 'settings' ? (dialogBody()?.scrollTop ?? 0) : settingsScroll
   store.setState({ settingsLoading: true })
   await Promise.all([
     requirePermission('app_settings', 'read'),
@@ -363,6 +406,11 @@ export async function renderSettings(draft: ISettingsDraft | null = null): Promi
     Promise.all(categories.map((category) => itemAllowed('categories', 'update', category.id))),
     Promise.all(categories.map((category) => itemAllowed('categories', 'delete', category.id))),
   ])
+  // Closed while it was reloading: do not open it again.
+  if (wasOpen && !store.getState().open) {
+    store.setState({ settingsLoading: false })
+    return
+  }
   store.setState({
     mode: 'settings',
     title: 'Pengaturan',
@@ -377,6 +425,7 @@ export async function renderSettings(draft: ISettingsDraft | null = null): Promi
     },
     settingsLoading: false,
     settingsMessage: '',
+    settingsNotice: '',
     settingsSubmitDisabled:
       access('app_settings', 'update') === 'none' && access('categories', 'update') === 'none',
     wide: true,
@@ -391,7 +440,7 @@ export async function saveSettings(
 ): Promise<void> {
   if (writing || needsReconcile) return
   writing = true
-  store.setState({ settingsSubmitDisabled: true, settingsMessage: '' })
+  store.setState({ settingsSubmitDisabled: true, settingsMessage: '', settingsNotice: '' })
   let changed: Record<string, unknown>
   let changedCategories: ICategoryChange[]
   try {
@@ -399,7 +448,12 @@ export async function saveSettings(
     changed = changedSettings(read, currentSettings)
     changedCategories = changedExclusions(exclusions, currentCategories)
   } catch (error) {
-    store.setState({ settingsMessage: errorMessage(error), settingsSubmitDisabled: false })
+    const tab = error instanceof SettingsFieldError ? settingsTabOf(error.key) : undefined
+    store.setState({
+      settingsMessage: errorMessage(error),
+      settingsSubmitDisabled: false,
+      ...(tab ? { settingsTab: tab } : {}),
+    })
     writing = false
     return
   }
@@ -471,13 +525,12 @@ export async function saveSettings(
     )
     if (categoriesMatch && settingsMatch) {
       needsReconcile = false
-      // Astro wrote this into the form's message line, then renderSettings() replaced the form.
-      store.setState({
-        settingsMessage:
-          'Perubahan berhasil diverifikasi dari data terbaru. Tidak perlu mengulangi penyimpanan.',
-      })
       setStatus('Pengaturan berhasil disimpan dan diverifikasi.')
       await renderSettings()
+      store.setState({
+        settingsNotice:
+          'Perubahan berhasil diverifikasi dari data terbaru. Tidak perlu mengulangi penyimpanan.',
+      })
       return
     }
   }
@@ -485,6 +538,7 @@ export async function saveSettings(
     store.setState({
       settingsMessage: `${saved} operasi tersimpan. ${failures.join(' ')}${needsReconcile ? ' Periksa data terbaru sebelum mengulangi.' : ' Isian yang gagal tetap dipertahankan.'}`,
       settingsSubmitDisabled: needsReconcile,
+      reconcileVisible: needsReconcile,
     })
     setStatus('Sebagian pengaturan gagal disimpan; hasil per operasi ditampilkan di bawah.', true)
     return
@@ -495,15 +549,16 @@ export async function saveSettings(
       settingsMessage:
         'Perubahan berhasil dikirim, tetapi data terbaru belum dapat dimuat. Muat ulang sebelum melakukan perubahan lagi.',
       settingsSubmitDisabled: true,
+      reconcileVisible: true,
     })
     return
   }
-  setStatus(
-    saved
-      ? 'Pengaturan berhasil disimpan dan data terbaru telah dimuat.'
-      : 'Tidak ada perubahan untuk disimpan.',
-  )
+  const notice = saved
+    ? 'Pengaturan berhasil disimpan dan data terbaru telah dimuat.'
+    : 'Tidak ada perubahan untuk disimpan.'
+  setStatus(notice)
   await renderSettings()
+  store.setState({ settingsNotice: notice })
 }
 
 // ---------------------------------------------------------------------------
@@ -744,7 +799,9 @@ export async function reconcileImport(): Promise<void> {
 // Reconcile
 // ---------------------------------------------------------------------------
 
-function captureSettingsDraft(): ISettingsDraft | null {
+/** Unsaved settings inputs. Only exclusions the admin changed are kept, and not the one of the
+ * category that was just written: an old checkbox must not undo what the editor saved. */
+function captureSettingsDraft(writtenId?: TItemId | null): ISettingsDraft | null {
   const form = document.getElementById('management-settings-form')
   if (!(form instanceof HTMLFormElement)) return null
   const fields: [string, string][] = []
@@ -754,7 +811,12 @@ function captureSettingsDraft(): ISettingsDraft | null {
     fields.push([control.name, control.value])
   const categories: [string, boolean][] = [
     ...form.querySelectorAll<HTMLInputElement>('input[data-category-id]'),
-  ].map((control) => [control.dataset.categoryId ?? '', control.checked])
+  ]
+    .map((control): [string, boolean] => [control.dataset.categoryId ?? '', control.checked])
+    .filter(([id, checked]) => {
+      const category = currentCategories.find((item) => String(item.id) === id)
+      return category && id !== String(writtenId) && checked !== category.is_excluded
+    })
   return { fields, categories }
 }
 
@@ -762,7 +824,12 @@ export async function reconcile(): Promise<void> {
   if (pendingImport) return reconcileImport()
   if (!isSignedIn() || writing) return
   const generation = getSessionGeneration()
-  const draft = activeIsSettings ? captureSettingsDraft() : null
+  const { open, mode, editor } = store.getState()
+  const editorFromSettings = open && mode === 'editor' && Boolean(editor?.fromSettings)
+  const draft =
+    activeIsSettings || editorFromSettings
+      ? captureSettingsDraft(editorFromSettings ? editor?.itemId : null)
+      : null
   writing = true
   clearPermissionCache()
   try {
@@ -785,7 +852,8 @@ export async function reconcile(): Promise<void> {
     }
     if (outcome === 'applied') {
       pendingMutation = null
-      closeDialog()
+      if (editorFromSettings) portalRefreshError += await reloadSettings(draft)
+      else if (!activeIsSettings) closeDialog()
     } else if (outcome === 'not-applied') {
       pendingMutation = null
     }
@@ -805,8 +873,12 @@ export async function reconcile(): Promise<void> {
         Boolean(portalRefreshError),
       )
     }
+    if (activeIsSettings) {
+      const { text, isError } = store.getState().status
+      store.setState(isError ? { settingsMessage: text } : { settingsNotice: text })
+    }
   } catch (error) {
-    setStatus(`Data terbaru belum dapat dipastikan: ${errorMessage(error)}`, true)
+    reportError(`Data terbaru belum dapat dipastikan: ${errorMessage(error)}`)
   } finally {
     writing = false
   }
@@ -820,6 +892,7 @@ async function handleTrigger({ action, collection, id, date }: IManagementTrigge
   const resource = resourceFor(collection)
   if (action === 'settings') {
     activeIsSettings = true
+    store.setState({ settingsTab: 'profile' })
     try {
       await renderSettings()
     } catch (error) {

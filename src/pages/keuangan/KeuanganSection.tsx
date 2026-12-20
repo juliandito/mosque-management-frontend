@@ -16,13 +16,16 @@ import { TrendChart } from './components/TrendChart'
 import { useFinanceExport } from './hooks/useFinanceExport'
 import { pageInfo, useTransactionsPage } from './hooks/useTransactionsPage'
 import {
-  MONTHS,
+  MONTHS_LONG,
   categoryOptions,
   categoryShares,
   dayKey,
   filterTransactions,
+  inPeriod,
   isExcluded,
   monthlySeries,
+  periodLabel,
+  periodRange,
   total,
   yearOptions,
   type IFinanceFilters,
@@ -34,18 +37,22 @@ export function KeuanganSection({ hidden }: ISectionProps) {
   const isAdmin = useAuthStore((store) => store.isAdmin)
   const [currentYear] = useState(() => jakartaParts().year)
   const [year, setYear] = useState(String(currentYear))
+  const [month, setMonth] = useState('')
   const [type, setType] = useState('')
   const [via, setVia] = useState('')
   const [categoryChoice, setCategory] = useState('')
   const [search, setSearch] = useState('')
   const [pageSize, setPageSize] = useState(10)
-  const [chartMonth, setChartMonth] = useState('')
   const [page, setPage] = useState(1)
   const [status, setStatus] = useState('')
   const [exportOpen, setExportOpen] = useState(false)
 
   const published = useMemo(() => selectPublishedTransactions({ state }), [state])
-  const years = useMemo(() => yearOptions(published, currentYear), [published, currentYear])
+  // Drafts count here (an admin's table lists them), so their years stay reachable.
+  const years = useMemo(
+    () => yearOptions(state.transactions, currentYear),
+    [state.transactions, currentYear],
+  )
   const categories = useMemo(
     () => categoryOptions(state.incomeCategoryNames, state.expenseCategoryNames, published),
     [state.incomeCategoryNames, state.expenseCategoryNames, published],
@@ -53,17 +60,27 @@ export function KeuanganSection({ hidden }: ISectionProps) {
   // A selected category that no longer exists falls back to "Semua kategori", as the select did.
   const category = categories.includes(categoryChoice) ? categoryChoice : ''
   const filters: IFinanceFilters = useMemo(
-    () => ({ year, type, via, category, search }),
-    [year, type, via, category, search],
+    () => ({ year, month, type, via, category, search }),
+    [year, month, type, via, category, search],
   )
   const filtered = useMemo(() => filterTransactions(published, filters), [published, filters])
   const counted = useMemo(
     () => filtered.filter((tx) => !isExcluded(state.excludedCategoryNames, tx)),
     [filtered, state.excludedCategoryNames],
   )
-  const balanceRows = published.filter((tx) => dayKey(tx) <= `${year}-12-31`)
-  const series = useMemo(() => monthlySeries(counted), [counted])
-  const shareRows = counted.filter((tx) => !chartMonth || dayKey(tx).slice(5, 7) === chartMonth)
+  const period = periodRange(filters)
+  const hasTransactions = state.transactions.some((tx) => inPeriod(tx, period))
+  const balanceRows = published.filter((tx) => dayKey(tx) <= period.to)
+  // The trend always shows the whole year, whichever month is selected.
+  const series = useMemo(
+    () =>
+      monthlySeries(
+        filterTransactions(published, { ...filters, month: '' }).filter(
+          (tx) => !isExcluded(state.excludedCategoryNames, tx),
+        ),
+      ),
+    [published, filters, state.excludedCategoryNames],
+  )
 
   // Admin access changes what the table may list (drafts): start again from page 1.
   const [pagedAsAdmin, setPagedAsAdmin] = useState(isAdmin)
@@ -123,9 +140,11 @@ export function KeuanganSection({ hidden }: ISectionProps) {
               value={year}
               onChange={(event) => change(setYear)(event.target.value)}
             >
-              {years.map((value) => (
-                <option key={value} value={value}>
-                  {value}
+              {years.map((option) => (
+                <option key={option.year} value={option.year}>
+                  {option.hasData || !state.transactions.length
+                    ? option.year
+                    : `${option.year} (kosong)`}
                 </option>
               ))}
             </select>
@@ -147,6 +166,22 @@ export function KeuanganSection({ hidden }: ISectionProps) {
             value={search}
             onChange={(event) => change(setSearch)(event.target.value)}
           />
+        </label>
+        <label>
+          {'Bulan '}
+          <select
+            id="finance-month"
+            aria-label="Bulan laporan"
+            value={month}
+            onChange={(event) => change(setMonth)(event.target.value)}
+          >
+            <option value="">Semua bulan</option>
+            {MONTHS_LONG.map((label, index) => (
+              <option key={label} value={String(index + 1).padStart(2, '0')}>
+                {label}
+              </option>
+            ))}
+          </select>
         </label>
         <label>
           {'Jenis '}
@@ -187,6 +222,11 @@ export function KeuanganSection({ hidden }: ISectionProps) {
             ))}
           </select>
         </label>
+        <p id="finance-period-note" className="muted finance-period-note" aria-live="polite">
+          {hasTransactions || !state.transactions.length
+            ? `Menampilkan ${periodLabel(filters)}.`
+            : `Tidak ada transaksi pada ${periodLabel(filters)}.`}
+        </p>
       </div>
       <div className="grid finance-totals sr-only" aria-label="Ringkasan keuangan">
         <article className="card">
@@ -202,7 +242,7 @@ export function KeuanganSection({ hidden }: ISectionProps) {
           </strong>
         </article>
         <article className="card">
-          <p className="muted">Saldo akhir tahun (seluruh transaksi)</p>
+          <p className="muted">{`Saldo akhir ${periodLabel(filters)} (seluruh transaksi)`}</p>
           <strong id="finance-balance">
             {rupiah(total(balanceRows, 'in') - total(balanceRows, 'out'))}
           </strong>
@@ -211,29 +251,13 @@ export function KeuanganSection({ hidden }: ISectionProps) {
       <div id="bc" className="card">
         <div className="section-heading">
           <h3>Sumber Pemasukan dan Klasifikasi Pengeluaran</h3>
-          <label>
-            {'Periode '}
-            <select
-              id="finance-chart-month"
-              value={chartMonth}
-              onChange={(event) => change(setChartMonth)(event.target.value)}
-            >
-              <option value="">Semua Bulan</option>
-              {MONTHS.map((label, index) => (
-                <option key={label} value={String(index + 1).padStart(2, '0')}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
         </div>
-        <p className="muted finance-period-note">Tahun mengikuti pilihan pada grafik tren.</p>
         <div className="grid finance-month-grid">
           <article className="card">
             <h3>Pemasukan per Sumber</h3>
             <CategoryBreakdown
               id="finance-month-in"
-              rows={categoryShares(shareRows, 'in')}
+              rows={categoryShares(counted, 'in')}
               color="var(--in)"
             />
           </article>
@@ -241,7 +265,7 @@ export function KeuanganSection({ hidden }: ISectionProps) {
             <h3>Pengeluaran per Klasifikasi</h3>
             <CategoryBreakdown
               id="finance-month-out"
-              rows={categoryShares(shareRows, 'out')}
+              rows={categoryShares(counted, 'out')}
               color="var(--out)"
             />
           </article>
