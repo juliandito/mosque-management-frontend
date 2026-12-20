@@ -1,19 +1,21 @@
 # AGENTS.md — Masjid Al-Hakam portal (React)
 
 Public portal and inline management for Masjid Al-Hakam BPH Migas: dashboard, finance
-(Keuangan), Friday khotib schedule, infaq. It is a 1:1 port of the Astro app in
-`../mosque-management-client` and talks only to the Go API in `../mosque-management-backend`.
-The migration spec, decisions and recorded deviations are in
-`docs/astro-to-react-migration.md` (§9 is the as-built summary).
+(Keuangan), Friday khotib schedule, infaq. It talks only to the Go API in
+`../mosque-management-backend`.
+
+It began as a port of the Astro app in `../mosque-management-client`. That migration is
+finished and the Astro app is no longer a reference. `docs/astro-to-react-migration.md` is kept
+as history (§8 Excel import and §9 as-built notes are still useful); where it conflicts with
+this file, this file wins.
 
 ## Ground rules
 
-1. **The Astro app is the reference.** Markup, CSS, Indonesian text, validation rules and
-   flows match it 1:1. `npm run test:parity` proves it (DOM, computed styles, geometry and
-   pixels against an Astro build). Any intended difference is recorded in
-   `tests/support/parity.ts` (`REFERENCE_ADJUSTMENTS`) and in the migration doc §9.
-2. **No Tailwind/DaisyUI.** Styles are `src/styles/global.css` (verbatim) and
-   `src/styles/sections/*.css` (generated, never edited by hand: see "Styles").
+1. **This app is its own source of truth.** Markup, styles, text and flows may change freely;
+   nothing has to match the Astro app, be changed there too, or be recorded as a deviation.
+   Cover changed behaviour with unit tests or `tests/browser` specs. UI text stays Indonesian.
+2. **No Tailwind/DaisyUI.** Styles are plain CSS in `src/styles/global.css` and
+   `src/styles/sections/*.css`, edited by hand (see "Styles").
 3. **Drafts:** an admin sees draft transactions in the finance table only (chip "Draf");
    every total, chart, export and maklumat uses `selectPublishedTransactions`.
 4. Anonymous visitors and `admin` are supported; `staff` is out of scope.
@@ -26,19 +28,17 @@ npm run lint           # ESLint, including the layering rules
 npm run build          # tsc -b && vite build
 npm test               # Vitest unit tests
 npm run test:browser   # Playwright specs against a mocked Go API (tests/support/mock-api.ts)
-npm run test:parity    # Astro vs React parity (builds ../mosque-management-client too)
-python3 tools/astro-scope-css.py   # regenerate src/styles/sections from the Astro components
 python3 tools/build-import-template.py   # regenerate the Excel import example (needs openpyxl)
 ```
 
 Every change must pass `npm run lint && npm run build && npm test`; UI changes also
-`npm run test:browser` and `npm run test:parity`.
+`npm run test:browser`.
 
 ## Architecture
 
 ```
 main.tsx → App.tsx (session/portal sync, boot refresh) → router → layouts/PortalLayout.tsx
-  PortalLayout renders every view from VIEWS (hash routing, sections stay mounted),
+  PortalLayout renders every view from VIEWS (path routes; sections stay mounted),
   the shell (components/layout/*), and pages/management (dialog + status bar, mounted once).
 
 pages/<view>/            Section component + components/ + hooks/ + utils/ (pure, unit-tested)
@@ -55,13 +55,13 @@ Management (`pages/management`): sections render `ManagementButton`
 (`components/management/ManagementButton.tsx`) with `action` + `collection`; the button is
 shown by `controlVisible` (permissions) and calls the store `trigger`. `managementController.ts`
 owns the flows (open create/edit, delete, save, settings, reconcile) and keeps module state
-(`writing`, `needsReconcile`, `pendingMutation`) exactly as the Astro script did.
+(`writing`, `needsReconcile`, `pendingMutation`).
 
 ## Registries (where to add things)
 
 | To add…                 | Edit                                                                                                                                          |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| a view                  | `constants/ViewConstants.ts` entry + `pages/<view>/` (+ section CSS in `tools/astro-scope-css.py` if it has scoped styles)                   |
+| a view                  | `constants/ViewConstants.ts` entry + `pages/<view>/` (+ `styles/sections/<view>.css`, imported in `main.tsx`)                                |
 | a collection            | `constants/CollectionConstants.ts` (editable/sortable/filterable = Go DTO + `list_fields.go`), wire type in `interfaces/`                     |
 | an editable resource    | `constants/ResourceConstants.ts` (fields, `reconcileFilter` ⊆ filterable) + a branch in `pages/management/utils/validateForm.ts`              |
 | an endpoint             | `constants/ApiConstants.ts` + a service function                                                                                              |
@@ -70,17 +70,18 @@ owns the flows (open create/edit, delete, save, settings, reconcile) and keeps m
 
 ## Styles
 
-`src/styles/sections/*.css` are generated by `tools/astro-scope-css.py` from the Astro
-components' `<style>` blocks. Astro's `[data-astro-cid-*]` scope is rewritten to a selector
-of the same specificity that matches the section roots and excludes the hosts Astro filled
-at runtime (dynamic children had no cid). To change a style, change it the same way in both
-apps or record the deviation; regenerate, then run the parity suite.
+`src/styles/global.css` holds the theme tokens (light and dark), layout, shared components and
+the infaq section. `src/styles/sections/*.css` holds one file per section, plus
+`mosque-scene.css` (hero illustration) and `site-header.css` (phone header). `main.tsx` imports
+them in cascade order: `global.css` first.
 
-Exception: `src/styles/sections/mosque-scene.css` (the hero illustration, a recorded deviation)
-is handwritten and has no Astro counterpart.
+Use the tokens (`--gr`, `--sf`, `--tx`, …) rather than fixed colours so both themes work, and
+check 320px and 390px widths.
 
-JSX text: write mixed text as one string (`` {`Label ${x}`} ``), not `Label {x}`: two text
-nodes change kerning and fail the pixel parity.
+`dashboard.css`, `keuangan.css`, `khotib.css` and `management.css` carry long
+`:is([id="…"], …):not(:where(…))` selectors left by the port. They are ordinary CSS now: edit
+them in place. New rules can use plain selectors such as `#dashboard .x`; check that they win
+over the long ones, which add one class of specificity per compound.
 
 ## Naming
 

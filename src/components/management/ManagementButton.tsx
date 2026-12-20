@@ -1,6 +1,6 @@
-// A manager-only control: keeps the Astro `data-management-*` attributes (Playwright and the
-// parity harness select on them), is hidden until the session may perform the action, and
-// hands the click to the management module.
+// A manager-only control: carries `data-management-*` attributes (the Playwright specs select
+// on them), is hidden until the session may perform the action, and hands the click to the
+// management module.
 import type { ButtonHTMLAttributes, ReactNode } from 'react'
 import type { TItemId } from '@/interfaces/portal.interfaces'
 import {

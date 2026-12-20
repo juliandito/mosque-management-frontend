@@ -1,7 +1,6 @@
 /*
- * Dashboard hero illustration (pages/dashboard/components/MosqueScene.tsx). Handwritten, not
- * generated: the scene is a recorded deviation from the Astro app (migration doc §9.5). The
- * svg's size and place in the hero still come from `.mosque-scene` in dashboard.css.
+ * Dashboard hero illustration (pages/dashboard/components/MosqueScene.tsx). The svg's size and
+ * place in the hero come from `.mosque-scene` in dashboard.css.
  *
  * Without animation the rules below give a complete still: three people spaced along the path,
  * mid-step. That is what visitors who prefer reduced motion see.

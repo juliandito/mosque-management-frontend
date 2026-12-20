@@ -34,5 +34,4 @@ temp/
 test-results
 playwright-report
 .test-dist
-.test-dist-astro
 coverage

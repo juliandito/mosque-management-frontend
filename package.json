@@ -15,8 +15,7 @@
     "format": "prettier . --write",
     "format:check": "prettier . --check",
     "test": "vitest run",
-    "test:browser": "playwright test --project=browser",
-    "test:parity": "PARITY=1 playwright test --project=parity",
+    "test:browser": "playwright test",
     "preview": "vite preview"
   },
   "dependencies": {

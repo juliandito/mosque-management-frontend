@@ -8,7 +8,7 @@ COMPOSE_NETWORK ?= mosque_net
 HEALTH_URL ?= http://127.0.0.1:$(FRONTEND_PUBLISHED_PORT)/healthz
 
 .PHONY: help image deploy up down status logs shell health check-network \
-        same-origin same-origin-down dev build preview test test-browser test-parity
+        same-origin same-origin-down dev build preview test test-browser
 
 help:
 	@printf '%s\n' \
@@ -32,7 +32,6 @@ help:
 		'  make preview            Build and preview' \
 		'  make test               Lint and unit tests' \
 		'  make test-browser       Playwright specs (needs: npx playwright install chromium)' \
-		'  make test-parity        DOM/pixel parity against the Astro build in ../mosque-management-client'
 
 image:
 	$(COMPOSE_DEPLOY) build
@@ -93,6 +92,3 @@ test:
 
 test-browser:
 	npm run test:browser
-
-test-parity:
-	npm run test:parity

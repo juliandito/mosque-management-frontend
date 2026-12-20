@@ -39,8 +39,8 @@ WORKDIR /build
 COPY --from=dependencies /build/node_modules ./node_modules
 COPY . .
 
-# Playwright browser and parity coverage need running servers and downloaded
-# browsers, so they stay host-side/pre-release steps (npm run test:browser, test:parity).
+# Playwright coverage needs a running server and a downloaded browser, so it stays a
+# host-side/pre-release step (npm run test:browser).
 RUN npx tsc -b && npm run lint && npm test
 
 # ---------------------------------------------------------------------------

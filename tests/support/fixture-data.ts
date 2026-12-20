@@ -1,4 +1,4 @@
-// Deterministic Go-shaped dataset for browser and parity specs. Time is frozen at
+// Deterministic Go-shaped dataset for the browser specs. Time is frozen at
 // FROZEN_NOW (a Friday), so the banner, prayer card, verse of the week and "next Friday"
 // are stable.
 export const FROZEN_NOW = '2026-11-13T10:15:00+07:00'
@@ -79,7 +79,7 @@ export const transactions: Row[] = [
   tx(201, '2026-11-12', 'in', 'CASH', 2_500_000, 'Pindah Buku', 'Dari rekening'),
 ]
 
-/** Visible only with a token (Go anonymous reads are published-only). Not used by parity. */
+/** Visible only with a token (Go anonymous reads are published-only). */
 export const draftTransaction: Row = tx(
   300,
   '2026-11-13',

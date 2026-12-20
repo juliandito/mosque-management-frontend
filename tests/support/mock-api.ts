@@ -1,5 +1,4 @@
-// In-memory stand-in for the Go backend (Directus-shaped envelopes), served through
-// page.route so both the Astro and the React build talk to identical data.
+// In-memory stand-in for the Go backend (Directus-shaped envelopes), served through page.route.
 import type { Page, Route } from '@playwright/test'
 import * as data from './fixture-data'
 

@@ -4,8 +4,9 @@ Portal Informasi dan Transparansi Pengelolaan Masjid: dashboard, Keuangan, jadwa
 infaq, plus inline management for signed-in admins. React 19 + Vite + Zustand, served as
 static files; all data comes from the Go API (`mosque-management-backend`).
 
-This app replaces the Astro portal (`mosque-management-client`) with the same UI and
-behaviour; see `docs/astro-to-react-migration.md`.
+This app replaces the Astro portal (`mosque-management-client`) and is now developed on its
+own: it does not have to match the Astro UI or behaviour. The migration history is in
+`docs/astro-to-react-migration.md`; conventions for contributors are in `AGENTS.md`.
 
 ## Run locally
 
@@ -33,11 +34,7 @@ Leave `VITE_API_URL` empty to run the portal on the labelled demo dataset withou
 npm run lint && npm run build && npm test   # gate for every change
 npx playwright install chromium             # once
 npm run test:browser                        # Playwright against a mocked Go API
-npm run test:parity                         # pixel/DOM parity against the Astro build
 ```
-
-`test:parity` builds `../mosque-management-client` as the reference; both builds use the same
-mocked API and frozen time (Friday 13 November 2026, 10:15 WIB).
 
 ## Release and deploy
 

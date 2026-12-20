@@ -1,5 +1,11 @@
 # Astro portal → React SPA: migration plan
 
+> **Status: finished, kept as history.** The React app is now developed on its own and **no
+> longer has to match the Astro app**. Every "1:1", "must match", "preserve" and parity
+> requirement below applied only to the migration; the parity suite and the CSS port tool have
+> been removed. Do not record new differences here. Current rules are in `AGENTS.md`, which wins
+> over this document.
+
 > **Goal:** rebuild `mosque-management-client` (Astro 7 + vanilla TS) as
 > `mosque-management-frontend` (React 19 + Vite + Zustand + React Router + `fetch`). Use the
 > folder layout, layering and naming from `reference/`. The **UI and behaviour must match
@@ -1104,6 +1110,8 @@ Save is enabled again. `pendingMutation`/`inspectMutation` (single row) are not 
 
 ### 9.2 CSS scoping (1:1 styles)
 
+> Historical: the tool has been removed and the section styles are now edited by hand.
+
 `tools/astro-scope-css.py` reads each Astro component's `<style>` blocks and rewrites
 Astro's `[data-astro-cid-*]` scope to
 `:is([id="root"], [id="root"] *):not(:where(<dynamic hosts> *))` (per section root). That
@@ -1114,6 +1122,8 @@ at runtime had no cid, so the hosts they were inserted into are excluded
 compounds stay unscoped. Run `python3 tools/astro-scope-css.py` after changing an Astro style.
 
 ### 9.3 Parity harness
+
+> Historical: the harness has been removed.
 
 `npm run test:parity` builds the Astro app (`:4329`) and the React app (`:4330`) against the
 same mocked Go API (`tests/support/mock-api.ts`), with frozen time
@@ -1155,6 +1165,8 @@ checklist is in P10.
 
 ### 9.5 Recorded deviations from the Astro app
 
+> Closed list: differences made while parity was still required. Later ones are not recorded.
+
 Each is deliberate. The parity harness applies the visible ones to the Astro reference
 (`REFERENCE_ADJUSTMENTS` in `tests/support/parity.ts`) so everything else still compares
 exactly.
@@ -1181,6 +1193,12 @@ exactly.
    Astro stacks them on one spot. It is also no longer dimmed, nor cropped on phones. The
    parity harness empties the scene in both builds (`blankScene`); `tests/browser/mosque-scene.spec.ts`
    covers it instead.
+8. **Phone header (up to 620px):** the theme and Masuk/Keluar buttons are one icon capsule
+   beside the brand instead of a row of their own; the signed-in email is a third line of the
+   brand block, and a long data status no longer hides "Coba lagi". CSS only, handwritten in
+   `src/styles/sections/site-header.css`; the buttons keep their text for screen readers. The
+   parity harness adds that stylesheet to the Astro page (`adoptPhoneHeader`);
+   `tests/browser/layout.spec.ts` covers the layout.
 
 Kept on purpose (Astro behaviour, looks odd): the verified-save message after a settings
 save is cleared by the re-render that follows; the management status bar never
@@ -1189,8 +1207,7 @@ auto-clears; see also §6.
 ### 9.6 Extending
 
 - **View:** add to `VIEWS` in `constants/ViewConstants.ts` and create `pages/<view>/`. If
-  it has scoped Astro styles, add it to `SECTIONS` in the CSS tool; add it to
-  `PARITY_VIEWS`/`VIEWS` in `tests/parity/parity.spec.ts`.
+  it needs its own styles, add `src/styles/sections/<view>.css` and import it in `main.tsx`.
 - **Collection / editable resource:** `CollectionConstants.ts` (allowlists from the Go DTO
   and `list_fields.go`), `ResourceConstants.ts` (fields + `reconcileFilter`, checked against
   the allowlist by `inspectMutation.test.ts`), a branch in `validateForm.ts`, a

@@ -1,6 +1,7 @@
 // Port of the Astro tests/browser/layout.spec.ts.
 import { expect, test } from '@playwright/test'
 import { mockApi } from '../support/mock-api'
+import { seedAdminSession } from '../support/session'
 
 for (const width of [320, 390]) {
   test(`public sections fit a ${width}px viewport without horizontal page scrolling`, async ({
@@ -42,4 +43,38 @@ test('login and finance export dialogs stay inside a 320px viewport', async ({ p
     .locator('#exd')
     .evaluate((dialog) => dialog.scrollWidth - dialog.clientWidth)
   expect(overflow).toBeLessThanOrEqual(1)
+})
+
+for (const role of ['anonymous', 'admin'] as const) {
+  for (const width of [320, 390, 620]) {
+    test(`header controls share the brand row for ${role} at ${width}px`, async ({ page }) => {
+      await mockApi(page, { role: 'admin' })
+      if (role === 'admin') await seedAdminSession(page)
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto('/dashboard')
+      const account = page.getByRole('button', {
+        name: role === 'admin' ? 'Keluar' : 'Masuk',
+        exact: true,
+      })
+      await expect(account).toBeVisible()
+      const brand = (await page.locator('.brand').boundingBox())!
+      const theme = (await page.getByRole('button', { name: 'Ganti tema' }).boundingBox())!
+      const accountBox = (await account.boundingBox())!
+      expect(theme.x).toBeGreaterThanOrEqual(brand.x + brand.width)
+      expect(accountBox.x).toBeCloseTo(theme.x + theme.width, 0)
+      expect(accountBox.y).toBeCloseTo(theme.y, 0)
+      expect(Math.abs(theme.y + theme.height / 2 - (brand.y + brand.height / 2))).toBeLessThan(1)
+    })
+  }
+}
+
+test('the retry button stays reachable on a phone when data cannot be loaded', async ({ page }) => {
+  await page.route('http://127.0.0.1:8080/**', (route) => route.abort())
+  await page.setViewportSize({ width: 320, height: 844 })
+  await page.goto('/dashboard')
+  const retry = page.getByRole('button', { name: 'Coba lagi' })
+  await expect(retry).toBeVisible()
+  const chip = (await page.locator('#data-status').boundingBox())!
+  const box = (await retry.boundingBox())!
+  expect(box.x + box.width).toBeLessThanOrEqual(chip.x + chip.width)
 })
