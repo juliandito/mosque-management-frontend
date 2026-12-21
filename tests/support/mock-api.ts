@@ -211,10 +211,13 @@ export async function mockApi(page: Page, options: IMockApiOptions = {}): Promis
     khotib_schedules: structuredClone(data.khotib),
     khotibs: structuredClone(data.khotibs),
     weekly_verses: structuredClone(data.verses),
+    users: structuredClone(data.users),
     ...structuredClone(options.rows ?? {}),
   } as Record<string, Row[]>
   const published = (name: string, row: Row, authorized: boolean) =>
     name !== 'transactions' || authorized || row.status !== 'draft'
+  const permissions =
+    role === 'admin' ? data.adminPermissions : role === 'staff' ? data.staffPermissions() : {}
   let settings = structuredClone(data.settings)
   let nextId = 1000
   const failures: IMockFailure[] = []
@@ -270,12 +273,40 @@ export async function mockApi(page: Page, options: IMockApiOptions = {}): Promis
         ? json({ errors: [] }, 503)
         : route.fulfill({ status: 204, headers })
     }
-    if (path === '/users/me')
-      return json({ data: { id: 'admin-user', email: 'admin@example.test', role } })
-    if (path === '/permissions/me')
-      return json({ data: role === 'admin' ? data.adminPermissions : {} })
-    if (path.startsWith('/permissions/me/'))
-      return json({ data: role === 'admin' ? data.adminPermissions : {} })
+    if (path === '/users/me') {
+      const email = store.users.find((user) => user.id === 'admin-user')?.email
+      return json({ data: { id: 'admin-user', email, role } })
+    }
+    if (path === '/permissions/me' || path.startsWith('/permissions/me/'))
+      return json({ data: permissions })
+    const account = /^\/users(?:\/([^/]+))?$/.exec(path)
+    if (account) {
+      const refuse = (status: number, code: string) =>
+        json({ errors: [{ message: code, extensions: { code } }] }, status)
+      if (!authorized) return refuse(401, 'UNAUTHORIZED')
+      if (role !== 'admin') return refuse(403, 'FORBIDDEN')
+      const id = account[1]
+      const change = { ...(body as Row | undefined) }
+      delete change.password // never stored or returned
+      if (store.users.some((user) => user.email === change.email && user.id !== id))
+        return refuse(409, 'ALREADY_EXISTS')
+      if (!id) {
+        if (method === 'POST') {
+          const created = { id: `user-${++nextId}`, name: null, is_active: true, ...change }
+          store.users.push(created)
+          return json({ data: created })
+        }
+        return json({ data: applyQuery(store.users, url).data })
+      }
+      const index = store.users.findIndex((user) => user.id === id)
+      if (index < 0) return refuse(404, 'NOT_FOUND')
+      if (method === 'DELETE') {
+        store.users.splice(index, 1)
+        return failure ? error(failure.status) : route.fulfill({ status: 204, headers })
+      }
+      if (method === 'PATCH') store.users[index] = { ...store.users[index], ...change }
+      return json({ data: store.users[index] })
+    }
     if (path === '/items/app_settings') {
       if (method === 'PATCH') settings = { ...settings, ...(body as Row) }
       return json({ data: settings })

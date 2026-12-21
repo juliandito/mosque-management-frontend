@@ -118,11 +118,37 @@ describe('portal store drafts (doc §1.2.8)', () => {
     stop()
   })
 
-  it('a non-admin session never sends the token for portal reads', async () => {
-    const { auth, portal, authStore, fetchMock } = await setup('staff')
+  it('staff see drafts too, and lose them at once on sign-out', async () => {
+    const { auth, portal, authStore } = await setup('staff')
+    const stop = portal.startPortalSessionSync()
+    await portal.usePortalStore.getState().refresh()
+    await auth.login('a@example.test', 'password')
+    expect(authStore.useAuthStore.getState()).toMatchObject({ isAdmin: false, canReadDrafts: true })
+    await vi.waitFor(() =>
+      expect(portal.usePortalStore.getState().state.transactions.map((item) => item.id)).toEqual([
+        2, 1,
+      ]),
+    )
+    expect(
+      portal.selectPublishedTransactions(portal.usePortalStore.getState()).map((item) => item.id),
+    ).toEqual([1])
+
+    const logout = auth.logout()
+    expect(
+      portal.usePortalStore.getState().state.transactions.some((item) => item.status === 'draft'),
+    ).toBe(false)
+    await logout
+    stop()
+  })
+
+  it('a session with an unknown role never sends the token for portal reads', async () => {
+    const { auth, portal, authStore, fetchMock } = await setup('viewer')
     portal.startPortalSessionSync()
     await auth.login('a@example.test', 'password')
-    expect(authStore.useAuthStore.getState().isAdmin).toBe(false)
+    expect(authStore.useAuthStore.getState()).toMatchObject({
+      isAdmin: false,
+      canReadDrafts: false,
+    })
     await portal.usePortalStore.getState().refresh()
     const authedItemReads = fetchMock.mock.calls.filter(
       ([url, init]) =>

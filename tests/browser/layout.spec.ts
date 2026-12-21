@@ -20,6 +20,38 @@ for (const width of [320, 390]) {
   })
 }
 
+for (const width of [320, 390]) {
+  test(`the admin nav and user management fit a ${width}px viewport`, async ({ page }) => {
+    await seedAdminSession(page)
+    await mockApi(page)
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/pengguna')
+    await expect(page.locator('.user-row')).toHaveCount(3)
+    const links = page.locator('.bottom-nav a')
+    await expect(links).toHaveCount(5)
+    const boxes = await links.evaluateAll((items) =>
+      items.map((item) => ({
+        overflow: item.scrollWidth - item.clientWidth,
+        left: item.getBoundingClientRect().left,
+        right: item.getBoundingClientRect().right,
+      })),
+    )
+    for (const box of boxes) {
+      expect(box.overflow).toBeLessThanOrEqual(0)
+      expect(box.left).toBeGreaterThanOrEqual(0)
+      expect(box.right).toBeLessThanOrEqual(width)
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(1)
+
+    await page.getByRole('button', { name: '+ Tambah pengguna' }).click()
+    const dialog = (await page.locator('#user-dialog').boundingBox())!
+    expect(dialog.x).toBeGreaterThanOrEqual(0)
+    expect(dialog.x + dialog.width).toBeLessThanOrEqual(width)
+  })
+}
+
 test('login and finance export dialogs stay inside a 320px viewport', async ({ page }) => {
   await mockApi(page)
   await page.setViewportSize({ width: 320, height: 720 })

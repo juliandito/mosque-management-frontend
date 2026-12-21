@@ -1,0 +1,25 @@
+/* "Pengguna" (admin): the account list and its dialogs. */
+.user-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.user-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; }
+.user-identity { flex: 1 1 220px; min-width: 0; }
+.user-identity p { margin: 0; overflow-wrap: anywhere; }
+.user-name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
+.user-name strong { min-width: 0; }
+.user-email { font-size: 13px; }
+.user-load-error p { margin: 0 0 10px; }
+
+#user-dialog { width: min(440px, calc(100vw - 24px)); }
+#user-dialog .user-hint { margin: 0; font-size: 12.5px; }
+#user-dialog .user-check { display: flex; align-items: center; gap: 8px; margin: 0; }
+#user-dialog-error { margin: 0; color: var(--out); font-size: 13px; font-weight: 600; }
+#user-dialog .actions { justify-content: flex-end; }
+
+/* Admins have five items in the bottom nav. On a phone the long "Infaq/Sedekah" keeps its
+   full width and the shorter labels share the rest. */
+@media (max-width: 420px) {
+  .bottom-nav > div:has(> a:nth-child(5)) { gap: 2px; }
+  .bottom-nav > div:has(> a:nth-child(5)) a { padding: 8px 1px; font-size: 10.5px; }
+}
+@media (max-width: 350px) {
+  .bottom-nav > div:has(> a:nth-child(5)) a { font-size: 10px; }
+}

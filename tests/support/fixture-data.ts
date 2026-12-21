@@ -180,6 +180,36 @@ export const settings: Row = {
   prayer_lng: null,
 }
 
+/** What Go returns to staff: the content collections in full, app settings read-only. */
+export const staffPermissions = () => ({
+  ...adminPermissions,
+  app_settings: Object.fromEntries(
+    ['create', 'read', 'update', 'delete'].map((action) => [
+      action,
+      action === 'read' ? { access: 'full', fields: ['*'] } : { access: 'none' },
+    ]),
+  ),
+})
+
+/** Accounts for `/users`; `admin-user` is the signed-in account of the specs. */
+export const users: Row[] = [
+  {
+    id: 'admin-user',
+    email: 'admin@example.test',
+    name: 'Ketua DKM',
+    role: 'admin',
+    is_active: true,
+  },
+  {
+    id: 'staff-user',
+    email: 'bendahara@example.test',
+    name: 'Bendahara',
+    role: 'staff',
+    is_active: true,
+  },
+  { id: 'old-user', email: 'lama@example.test', name: null, role: 'staff', is_active: false },
+]
+
 export const adminPermissions = Object.fromEntries(
   [
     'transactions',

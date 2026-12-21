@@ -16,9 +16,11 @@ this file, this file wins.
    Cover changed behaviour with unit tests or `tests/browser` specs. UI text stays Indonesian.
 2. **No Tailwind/DaisyUI.** Styles are plain CSS in `src/styles/global.css` and
    `src/styles/sections/*.css`, edited by hand (see "Styles").
-3. **Drafts:** an admin sees draft transactions in the finance table only (chip "Draf");
+3. **Drafts:** `admin` and `staff` see draft transactions in the finance table only (chip "Draf");
    every total, chart, export and maklumat uses `selectPublishedTransactions`.
-4. Anonymous visitors and `admin` are supported; `staff` is out of scope.
+4. **Roles:** anonymous visitors, `staff` and `admin` are supported. Content controls follow the
+   permission map from the Go API; only `admin` edits the app settings and sees the Pengguna
+   (user management) view.
 
 ## Commands
 
@@ -62,10 +64,12 @@ owns the flows (open create/edit, delete, save, settings, reconcile) and keeps m
 | To add…                 | Edit                                                                                                                                          |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | a view                  | `constants/ViewConstants.ts` entry + `pages/<view>/` (+ `styles/sections/<view>.css`, imported in `main.tsx`)                                |
+| an admin-only view      | the same `ViewConstants.ts` entry with `adminOnly: true` (`pages/pengguna`): hidden in the nav and not mounted for anyone else |
 | a collection            | `constants/CollectionConstants.ts` (editable/sortable/filterable = Go DTO + `list_fields.go`), wire type in `interfaces/`                     |
 | an editable resource    | `constants/ResourceConstants.ts` (fields, `reconcileFilter` ⊆ filterable) + a branch in `pages/management/utils/validateForm.ts`              |
 | a searchable field      | long or growing lists only: `kind: 'search-select'` in `ResourceConstants.ts` + options in `EditorFields.tsx`; elsewhere `components/ui/SearchableSelect.tsx` |
 | an endpoint             | `constants/ApiConstants.ts` + a service function                                                                                              |
+| a confirmation          | `await confirmAction({ title, message, confirmLabel, tone })` from `store/useConfirmStore.ts`, never `window.confirm` in new code |
 | a management dialog mode | `TDialogMode` in `store/useManagementStore.ts` + its view in `ManagementSection.tsx` (e.g. Excel import, doc §8)                             |
 | a feature flag          | `constants/FeatureFlags.ts` (`FEATURE_TRANSACTION_IMPORT` shows "Impor Excel"; the workbook is parsed by the Go API, doc §8)                 |
 

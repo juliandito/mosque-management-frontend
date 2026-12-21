@@ -1,5 +1,5 @@
 // Transaction table body + pagination. Port of the row building in `renderTable`.
-// Drafts (admin only) get a muted "Draf" chip after the type chip (doc §1.2.8).
+// Drafts (admin and staff only) get a muted "Draf" chip after the type chip (doc §1.2.8).
 import { ManagementButton } from '@/components/management/ManagementButton'
 import type { ITransaction } from '@/interfaces/portal.interfaces'
 import { useControlVisible } from '@/store/useManagementStore'

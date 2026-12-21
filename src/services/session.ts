@@ -373,6 +373,15 @@ export async function restoreSession(): Promise<void> {
   }
 }
 
+/** Re-reads the signed-in account, after it changed its own email. */
+export async function reloadProfile(): Promise<void> {
+  const sessionGeneration = generation
+  const user = parseUser(await apiRequest(ApiConstants.USERS_ME, {}, true))
+  if (generation !== sessionGeneration || state.status !== 'signed-in') return
+  notify({ ...state, user })
+  saveSession()
+}
+
 export async function logout(): Promise<void> {
   const current = tokens
   const pending = refreshInFlight?.generation === generation ? refreshInFlight.promise : null

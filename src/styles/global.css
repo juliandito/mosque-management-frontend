@@ -283,6 +283,11 @@ dialog .search-field > label { margin: 0; }
 dialog h2, dialog h3 { margin: 0 0 4px; }
 dialog input, dialog select, dialog textarea { max-width: 100%; }
 dialog .actions { flex-wrap: wrap; }
+/* Confirmation modal (components/layout/ConfirmHost.tsx). */
+#confirm-dialog { width: min(420px, calc(100% - 24px)); }
+#confirm-message { margin: 8px 0 18px; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+#confirm-dialog .actions { justify-content: flex-end; }
+#confirm-dialog[data-tone="danger"] .primary { border-color: var(--out); background: var(--out); }
 @media (max-width: 520px) {
   dialog .form-grid { grid-template-columns: minmax(0, 1fr); }
 }

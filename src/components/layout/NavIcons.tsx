@@ -44,3 +44,12 @@ export function InfaqIcon() {
     </svg>
   )
 }
+
+export function PenggunaIcon() {
+  return (
+    <svg {...svg}>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.4a6.5 6.5 0 0 1 3 5.6" />
+    </svg>
+  )
+}

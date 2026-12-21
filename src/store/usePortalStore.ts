@@ -1,11 +1,11 @@
 // Portal data store. Port of mosque-management-client/src/lib/store.ts plus the draft rules
-// of migration doc §1.2.8: an admin reads with the token (drafts included); on sign-out the
+// of migration doc §1.2.8: admin and staff read with the token (drafts included); on sign-out the
 // drafts are dropped at once and the portal is refetched anonymously.
 import { create } from 'zustand'
 import type { IPortalState, ITransaction, TDataSource } from '@/interfaces/portal.interfaces'
 import { getAuthState, subscribe } from '@/services/auth.service'
 import { emptyPortalState, loadPortalState, publishedTransactions } from '@/services/portal.service'
-import { isAdminUser } from './useAuthStore'
+import { canUserReadDrafts } from './useAuthStore'
 
 export type TPortalStatus = 'loading' | 'ready' | 'error'
 
@@ -20,9 +20,9 @@ interface IPortalStore {
 
 let refreshId = 0
 
-function currentlyAdmin(): boolean {
+function currentlyReadsDrafts(): boolean {
   const auth = getAuthState()
-  return isAdminUser(auth.status, auth.user)
+  return canUserReadDrafts(auth.status, auth.user)
 }
 
 export const usePortalStore = create<IPortalStore>()((set) => ({
@@ -34,7 +34,7 @@ export const usePortalStore = create<IPortalStore>()((set) => ({
     const requestId = ++refreshId
     set({ status: 'loading', error: '' })
     try {
-      const { state, source } = await loadPortalState({ authenticated: currentlyAdmin() })
+      const { state, source } = await loadPortalState({ authenticated: currentlyReadsDrafts() })
       if (requestId !== refreshId) return
       if (typeof document !== 'undefined') document.documentElement.dataset.dataSource = source
       set({ state, status: 'ready', dataSource: source })
@@ -57,17 +57,17 @@ export function selectPublishedTransactions(store: Pick<IPortalStore, 'state'>):
 }
 
 /**
- * Refetches when admin access changes. Called once at boot; returns the unsubscribe.
- * Losing admin strips drafts synchronously, before the anonymous refetch, so they never stay
+ * Refetches when access to drafts changes. Called once at boot; returns the unsubscribe.
+ * Losing it strips drafts synchronously, before the anonymous refetch, so they never stay
  * on screen; the refresh id makes any in-flight authenticated response land nowhere.
  */
 export function startPortalSessionSync(): () => void {
-  let wasAdmin = currentlyAdmin()
+  let couldReadDrafts = currentlyReadsDrafts()
   return subscribe(() => {
-    const admin = currentlyAdmin()
-    if (admin === wasAdmin) return
-    wasAdmin = admin
-    if (!admin) {
+    const canReadDrafts = currentlyReadsDrafts()
+    if (canReadDrafts === couldReadDrafts) return
+    couldReadDrafts = canReadDrafts
+    if (!canReadDrafts) {
       const { state } = usePortalStore.getState()
       usePortalStore.setState({
         state: { ...state, transactions: publishedTransactions(state.transactions) },

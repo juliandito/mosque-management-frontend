@@ -9,6 +9,7 @@ export {
   isSignedIn,
   login,
   logout,
+  reloadProfile,
   restoreSession,
   subscribe,
 } from './session'

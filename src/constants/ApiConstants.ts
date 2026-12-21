@@ -16,6 +16,10 @@ export class ApiConstants {
   static readonly AUTH_LOGOUT = '/auth/logout'
   static readonly USERS_ME = '/users/me?fields=id,email,role'
 
+  // Accounts, admin only
+  static readonly USERS = '/users'
+  static readonly USER = (userId: string) => `${ApiConstants.USERS}/${id(userId)}`
+
   // Effective permissions (E6–E7)
   static readonly PERMISSIONS_ME = '/permissions/me'
   static readonly PERMISSIONS_ME_ITEM = (collection: string, itemId: TItemId) =>

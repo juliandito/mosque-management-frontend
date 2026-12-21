@@ -7,6 +7,7 @@ import '@/styles/sections/mosque-scene.css'
 import '@/styles/sections/keuangan.css'
 import '@/styles/sections/khotib.css'
 import '@/styles/sections/management.css'
+import '@/styles/sections/pengguna.css'
 import { App } from '@/App'
 
 createRoot(document.getElementById('root')!).render(

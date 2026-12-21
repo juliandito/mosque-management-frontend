@@ -1,5 +1,5 @@
 // The finance table page. Port of `renderTable` (Astro scripts/finance.ts): server paging
-// against the Go API (with the admin token, so drafts are listed: doc §1.2.8), client paging
+// against the Go API (with the manager's token, so drafts are listed: doc §1.2.8), client paging
 // over the demo data, a stale-response guard, and the "step back from an empty page" rule.
 import { useEffect, useRef, useState } from 'react'
 import type { ITransaction, TDataSource } from '@/interfaces/portal.interfaces'

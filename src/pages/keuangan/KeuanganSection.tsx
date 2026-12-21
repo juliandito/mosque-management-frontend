@@ -1,6 +1,6 @@
 // #keuangan: port of KeuanganSection.astro + scripts/finance.ts. Filters are component state
 // (any change returns to page 1); totals, chart and breakdowns use published rows only, while
-// the table lists drafts for admin (doc §1.2.8).
+// the table lists drafts for admin and staff (doc §1.2.8).
 import { useCallback, useMemo, useState } from 'react'
 import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import type { ISectionProps } from '@/constants/ViewConstants'
@@ -35,7 +35,7 @@ import {
 export function KeuanganSection({ hidden }: ISectionProps) {
   const state = usePortalStore((store) => store.state)
   const dataSource = usePortalStore((store) => store.dataSource)
-  const isAdmin = useAuthStore((store) => store.isAdmin)
+  const canReadDrafts = useAuthStore((store) => store.canReadDrafts)
   const [currentYear] = useState(() => jakartaParts().year)
   const [year, setYear] = useState(String(currentYear))
   const [month, setMonth] = useState('')
@@ -49,7 +49,7 @@ export function KeuanganSection({ hidden }: ISectionProps) {
   const [exportOpen, setExportOpen] = useState(false)
 
   const published = useMemo(() => selectPublishedTransactions({ state }), [state])
-  // Drafts count here (an admin's table lists them), so their years stay reachable.
+  // Drafts count here (a manager's table lists them), so their years stay reachable.
   const years = useMemo(
     () => yearOptions(state.transactions, currentYear),
     [state.transactions, currentYear],
@@ -90,10 +90,10 @@ export function KeuanganSection({ hidden }: ISectionProps) {
     [published, filters, state.excludedCategoryNames],
   )
 
-  // Admin access changes what the table may list (drafts): start again from page 1.
-  const [pagedAsAdmin, setPagedAsAdmin] = useState(isAdmin)
-  if (pagedAsAdmin !== isAdmin) {
-    setPagedAsAdmin(isAdmin)
+  // Signing in or out changes what the table may list (drafts): start again from page 1.
+  const [pagedWithDrafts, setPagedWithDrafts] = useState(canReadDrafts)
+  if (pagedWithDrafts !== canReadDrafts) {
+    setPagedWithDrafts(canReadDrafts)
     setPage(1)
   }
 
@@ -102,7 +102,7 @@ export function KeuanganSection({ hidden }: ISectionProps) {
     page,
     pageSize,
     dataSource,
-    authenticated: isAdmin,
+    authenticated: canReadDrafts,
     filtered,
     revision: state,
     setPage,

@@ -1,6 +1,12 @@
 // Native <dialog> driven by an `open` prop (showModal/close), so the browser keeps the
 // top layer, focus trap, ::backdrop and Escape handling exactly as in the Astro app.
-import { useEffect, useRef, type DialogHTMLAttributes, type ReactNode } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type DialogHTMLAttributes,
+  type ReactNode,
+} from 'react'
 
 interface IDialogProps extends Omit<DialogHTMLAttributes<HTMLDialogElement>, 'open'> {
   open: boolean
@@ -19,8 +25,21 @@ export function Dialog({ open, onClose, children, ...props }: IDialogProps) {
     if (!open && dialog.open) dialog.close()
   }, [open])
 
+  // Removed while open: close first, so the browser gives focus back to the opener.
+  useLayoutEffect(() => {
+    const dialog = ref.current
+    return () => dialog?.close()
+  }, [])
+
   return (
-    <dialog ref={ref} onClose={onClose} {...props}>
+    <dialog
+      ref={ref}
+      onClose={() => {
+        // The event arrives late: ignore it if the dialog was opened again meanwhile.
+        if (!ref.current?.open) onClose()
+      }}
+      {...props}
+    >
       {children}
     </dialog>
   )
