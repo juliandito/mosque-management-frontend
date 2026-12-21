@@ -87,8 +87,8 @@ over almost unchanged. The differences that matter for the React app are in §1.
 
 | Item | Value |
 | --- | --- |
-| Base URL | `VITE_API_URL`. Origin only, **no `/api/v1` prefix**, e.g. `http://localhost:8080`. Empty means demo mode (fallback JSON) |
-| Local backend | `make` or `go run ./cmd/api` on `APP_PORT=8080`. Needs PostgreSQL and Redis (`docker-compose.dev.yml`). Run `go run ./cmd/migrate -action up` and `go run ./cmd/seed -mode all` first; the seed creates the admin user from `SEED_ADMIN_EMAIL`/`SEED_ADMIN_PASSWORD`, `app_settings` and the categories |
+| Base URL | `VITE_API_URL`. Origin only, **no `/api/v1` prefix**, e.g. `http://localhost:18080`. Empty means demo mode (fallback JSON) |
+| Local backend | `make` or `go run ./cmd/api` on `APP_PORT=18080`. Needs PostgreSQL and Redis (`docker-compose.dev.yml`). Run `go run ./cmd/migrate -action up` and `go run ./cmd/seed -mode all` first; the seed creates the admin user from `SEED_ADMIN_EMAIL`/`SEED_ADMIN_PASSWORD`, `app_settings` and the categories |
 | CORS | Backend `CORS_ALLOWED_ORIGINS` must list the React origin exactly. The default is only `http://localhost:4321,http://127.0.0.1:4321`; **add `http://localhost:5791,http://127.0.0.1:5791`** for Vite dev and `:4329` for the Playwright preview. Allowed methods: `GET, POST, PATCH, DELETE, OPTIONS`. Allowed headers: `Authorization, Content-Type, Accept, X-Request-ID`. No cookies; send `credentials: 'omit'` |
 | Same-origin deploy | Either serve the API under a path such as `https://portal.example.com/api` with `VITE_API_URL` set to that path, or use split origins. The client only joins `base + path` |
 | Token lifetimes | Access `15m` (`ACCESS_TOKEN_EXPIRATION`), refresh `720h`. `expires` in the login and refresh responses is the **access TTL in milliseconds** |
@@ -494,7 +494,7 @@ P5–P8 can run in parallel after P4. Build their manager-only buttons as
   with preconnect. Include the **inline theme bootstrap script** from `index.astro` lines
   21–26, so the first paint has no theme flash.
 - Copy `public/` assets.
-- `.env.example`: `VITE_API_URL=http://localhost:8080` (the local Go backend; empty means
+- `.env.example`: `VITE_API_URL=http://localhost:18080` (the local Go backend; empty means
   demo) with the Astro comment block reworded for the Go API, plus `VITE_PORT=5791`.
 - Backend side, done once: add `http://localhost:5791,http://127.0.0.1:5791` to the
   backend's `CORS_ALLOWED_ORIGINS`, then migrate and seed (§1.2.1).
@@ -956,7 +956,7 @@ This is the largest phase. Split it into three PRs. Excel import is **not** part
   - finance paging and filters;
   - CRUD as `admin`, including creating a draft and seeing it only while signed in;
   - settings save as `admin`.
-- Visual check: run Astro (`:4321`, with `PUBLIC_API_URL=http://localhost:8080`) and React
+- Visual check: run Astro (`:4321`, with `PUBLIC_API_URL=http://localhost:18080`) and React
   (`:5791`) side by side against the same Go backend.
   Compare each view at 320, 390 and 1280 px, in light, dark and system theme, signed out,
   as a read-only user and as a manager.

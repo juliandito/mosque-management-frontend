@@ -10,10 +10,10 @@ own: it does not have to match the Astro UI or behaviour. The migration history 
 
 ## Run locally
 
-Requirements: Node 22.23.4 (`.nvmrc`), the Go backend on `http://localhost:8080`.
+Requirements: Node 22.23.4 (`.nvmrc`), the Go backend on `http://localhost:18080`.
 
 ```bash
-cp .env.example .env          # VITE_API_URL=http://localhost:8080
+cp .env.example .env          # VITE_API_URL=http://localhost:18080
 npm ci
 npm run dev                   # http://localhost:5791
 ```
