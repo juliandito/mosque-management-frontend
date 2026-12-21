@@ -465,55 +465,61 @@ function dialogBody(): HTMLElement | null {
 export async function renderSettings(draft: ISettingsDraft | null = null): Promise<void> {
   const sequence = ++requestSequence
   const generation = getSessionGeneration()
-  setStatus('Memuat pengaturan dan kategori…')
-  activeList = 'settings'
-  const { open: wasOpen, mode: previousMode } = store.getState()
-  let previousScroll = 0
-  if (wasOpen)
-    previousScroll = previousMode === 'settings' ? (dialogBody()?.scrollTop ?? 0) : listScroll
-  store.setState({ settingsLoading: true })
-  await Promise.all([
-    requirePermission('app_settings', 'read'),
-    requirePermission('categories', 'read'),
-  ])
-  const [settings, rows] = await Promise.all([
-    readSettings(true),
-    listAllItems<Row>('categories', { authenticated: true, sort: 'sort,id' }),
-  ])
-  if (sequence !== requestSequence || !isSignedIn() || generation !== getSessionGeneration()) return
-  currentSettings = settings
-  currentCategories = rows.map(toCategory)
-  const categories = currentCategories
-  const [canEdit, canDelete] = await Promise.all([
-    Promise.all(categories.map((category) => itemAllowed('categories', 'update', category.id))),
-    Promise.all(categories.map((category) => itemAllowed('categories', 'delete', category.id))),
-  ])
-  // Closed while it was reloading: do not open it again.
-  if (wasOpen && !store.getState().open) {
-    store.setState({ settingsLoading: false })
-    return
+  const loadingStatus = { text: 'Memuat pengaturan dan kategori…', isError: false }
+  store.setState({ status: loadingStatus })
+  try {
+    activeList = 'settings'
+    const { open: wasOpen, mode: previousMode } = store.getState()
+    let previousScroll = 0
+    if (wasOpen)
+      previousScroll = previousMode === 'settings' ? (dialogBody()?.scrollTop ?? 0) : listScroll
+    store.setState({ settingsLoading: true })
+    await Promise.all([
+      requirePermission('app_settings', 'read'),
+      requirePermission('categories', 'read'),
+    ])
+    const [settings, rows] = await Promise.all([
+      readSettings(true),
+      listAllItems<Row>('categories', { authenticated: true, sort: 'sort,id' }),
+    ])
+    if (sequence !== requestSequence || !isSignedIn() || generation !== getSessionGeneration())
+      return
+    currentSettings = settings
+    currentCategories = rows.map(toCategory)
+    const categories = currentCategories
+    const [canEdit, canDelete] = await Promise.all([
+      Promise.all(categories.map((category) => itemAllowed('categories', 'update', category.id))),
+      Promise.all(categories.map((category) => itemAllowed('categories', 'delete', category.id))),
+    ])
+    // Closed while it was reloading: do not open it again.
+    if (wasOpen && !store.getState().open) {
+      store.setState({ settingsLoading: false })
+      return
+    }
+    store.setState({
+      mode: 'settings',
+      title: 'Pengaturan',
+      settings: {
+        settings,
+        categories,
+        canEdit,
+        canDelete,
+        renderId: ++renderId,
+        scroll: previousScroll,
+        draft,
+      },
+      settingsLoading: false,
+      viewMessage: '',
+      viewNotice: '',
+      settingsSubmitDisabled:
+        access('app_settings', 'update') === 'none' && access('categories', 'update') === 'none',
+      wide: true,
+      open: true,
+    })
+  } finally {
+    // Every exit ends the loading message, unless something newer has replaced it.
+    if (store.getState().status === loadingStatus) setStatus('')
   }
-  store.setState({
-    mode: 'settings',
-    title: 'Pengaturan',
-    settings: {
-      settings,
-      categories,
-      canEdit,
-      canDelete,
-      renderId: ++renderId,
-      scroll: previousScroll,
-      draft,
-    },
-    settingsLoading: false,
-    viewMessage: '',
-    viewNotice: '',
-    settingsSubmitDisabled:
-      access('app_settings', 'update') === 'none' && access('categories', 'update') === 'none',
-    wide: true,
-    open: true,
-  })
-  setStatus('Pengaturan siap. Kategori dan koreksi Hijriyah disimpan ke API masing-masing.')
 }
 
 export async function saveSettings(

@@ -458,18 +458,63 @@ test('the category tab summarizes exclusions and PATCH only the changed category
   await form.getByRole('checkbox', { name: 'Infaq Jumat' }).check()
 
   await form.getByRole('button', { name: 'Simpan' }).click()
-  await expect(page.locator('#management-status')).toHaveText(
-    'Pengaturan siap. Kategori dan koreksi Hijriyah disimpan ke API masing-masing.',
+  await expect(page.locator('#management-settings-notice')).toHaveText(
+    'Pengaturan berhasil disimpan dan data terbaru telah dimuat.',
   )
+  await expect(page.locator('#management-status')).toBeEmpty()
   const patches = api.requests.filter((request) => request.method === 'PATCH')
   expect(patches).toEqual([
     { method: 'PATCH', path: '/items/categories/2', authorized: true, body: { is_excluded: true } },
   ])
-  await expect(page.locator('#management-settings-notice')).toHaveText(
-    'Pengaturan berhasil disimpan dan data terbaru telah dimuat.',
-  )
   await expect(page.getByRole('tab', { name: 'Kategori' })).toHaveAttribute('aria-selected', 'true')
   await expect(form.getByRole('checkbox', { name: 'Infaq Jumat' })).toBeChecked()
+})
+
+test('the settings loading message clears when loading ends or the dialog closes', async ({
+  page,
+}) => {
+  const api = await mockApi(page)
+  await page.goto('/#keuangan')
+  await signIn(page)
+  const settings = page.locator('[data-management-action="settings"]')
+  const status = page.locator('#management-status')
+  await expect(settings).toBeVisible()
+
+  // Hold one categories request (after `skip` others) so the message can be seen before it ends.
+  let release = () => {}
+  const hold = async (skip = 0) => {
+    const held = new Promise<void>((resolve) => (release = resolve))
+    let seen = 0
+    await page.route(
+      /\/items\/categories\?/,
+      async (route) => {
+        if (seen++ === skip) await held
+        await route.fallback()
+      },
+      { times: skip + 1 },
+    )
+  }
+
+  await hold()
+  await settings.click()
+  await expect(status).toHaveText('Memuat pengaturan dan kategori…')
+  release()
+  await expect(page.locator('#management-settings-form')).toBeVisible()
+  await expect(status).toBeEmpty()
+
+  // Closed while the form reloads after a save (the save itself reads the categories first).
+  await hold(1)
+  await page.locator('#management-settings-form').getByRole('button', { name: 'Simpan' }).click()
+  await expect(status).toHaveText('Memuat pengaturan dan kategori…')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#management-dialog')).toBeHidden()
+  release()
+  await expect(status).toBeEmpty()
+
+  api.failNext({ method: 'GET', path: '/items/categories', status: 500 })
+  await settings.click()
+  await expect(status).toContainText('Pengaturan gagal dimuat')
+  await expect(status).toHaveAttribute('role', 'alert')
 })
 
 test('settings tabs show one panel at a time and follow the arrow keys', async ({ page }) => {
