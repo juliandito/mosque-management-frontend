@@ -138,6 +138,12 @@ export interface IKhotib {
   off: boolean
 }
 
+/** A khotib of the managed list (`/items/khotibs`); schedules store the name. */
+export interface IRegisteredKhotib {
+  id: TItemId
+  name: string
+}
+
 export interface IVerse {
   id?: TItemId
   arabic: string

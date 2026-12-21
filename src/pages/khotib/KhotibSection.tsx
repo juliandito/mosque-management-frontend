@@ -2,6 +2,7 @@
 // announcement dialog is a sibling of the section inside <main>.
 import { useRef, useState } from 'react'
 import type { ISectionProps } from '@/constants/ViewConstants'
+import { ManagementButton } from '@/components/management/ManagementButton'
 import { useAuthStore } from '@/store/useAuthStore'
 import { usePortalStore } from '@/store/usePortalStore'
 import { jakartaParts } from '@/utils/islamic-dates'
@@ -40,6 +41,9 @@ export function KhotibSection({ hidden }: ISectionProps) {
             </label>
           </div>
           <div className="actions">
+            <ManagementButton className="btn o s" action="manage-khotibs" collection="khotibs">
+              Kelola Khotib
+            </ManagementButton>
             <button
               id="mk-open"
               type="button"

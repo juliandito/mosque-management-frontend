@@ -128,6 +128,10 @@ export function validateForm(
       else if (field.key === 'notes') payload.notes = value || null
       continue
     }
+    if (resource.collection === 'khotibs') {
+      payload[field.key] = value
+      continue
+    }
     if (resource.collection === 'weekly_verses') {
       if (field.key === 'week_order') {
         if (value) {

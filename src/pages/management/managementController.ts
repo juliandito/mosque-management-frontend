@@ -8,6 +8,7 @@ import { resourceFor, settingsTabOf, type IResource } from '@/constants/Resource
 import type { TPermissionAction } from '@/interfaces/auth.interfaces'
 import type {
   ICategory,
+  IRegisteredKhotib,
   ISettings,
   ITransactionImportResult,
   TItemId,
@@ -27,6 +28,7 @@ import {
   readItem,
   updateItem,
 } from '@/services/items.service'
+import { khotibNameKey, listKhotibs } from '@/services/khotibs.service'
 import {
   clearPermissionCache,
   currentPermissions,
@@ -40,9 +42,11 @@ import {
   type IImportState,
   type IManagementTrigger,
   type ISettingsDraft,
+  type TListMode,
 } from '@/store/useManagementStore'
 import { usePortalStore } from '@/store/usePortalStore'
 import { inspectMutation, type IPendingMutation } from './utils/inspectMutation'
+import { khotibUsage, speakerSuggestions } from './utils/khotibs'
 import {
   changedExclusions,
   changedSettings,
@@ -60,9 +64,10 @@ let pendingMutation: IPendingMutation | null = null
 let requestSequence = 0
 let renderId = 0
 let sessionGeneration = -1
-let activeIsSettings = false
-// Settings scroll position while an editor opened from there is shown.
-let settingsScroll = 0
+// The list shown in the dialog, null while an editor or the import is.
+let activeList: TListMode | null = null
+// Its scroll position while an editor opened from there is shown.
+let listScroll = 0
 // Baselines the settings save compares against (Astro currentSettings/currentCategories).
 let currentSettings: ISettings | null = null
 let currentCategories: ICategory[] = []
@@ -79,10 +84,10 @@ export function setStatus(text: string, isError = false): void {
   store.setState({ status: { text, isError } })
 }
 
-/** Error toast, repeated in the settings footer while that view is open (it covers the toast). */
+/** Error toast, repeated in the footer of the open list (the dialog covers the toast). */
 function reportError(text: string): void {
   setStatus(text, true)
-  if (activeIsSettings) store.setState({ settingsMessage: text, settingsNotice: '' })
+  if (activeList) store.setState({ viewMessage: text, viewNotice: '' })
 }
 
 function closeDialog(): void {
@@ -134,15 +139,20 @@ async function loadTransactionCategories(): Promise<ICategory[]> {
   )
 }
 
-async function loadKhotibNames(): Promise<string[]> {
-  await requirePermission('khotib_schedules', 'read')
-  const rows = await listAllItems<Row>('khotib_schedules', { authenticated: true, sort: 'date,id' })
-  return [...new Set(rows.map((item) => String(item.khotib_name ?? '').trim()).filter(Boolean))]
+async function loadKhotibs(): Promise<IRegisteredKhotib[]> {
+  await requirePermission('khotibs', 'read')
+  return listKhotibs()
+}
+
+/** Suggestions only: without the khotib list the form still works. */
+async function loadSpeakerNames(): Promise<string[]> {
+  const khotibs = await loadKhotibs().catch(() => [])
+  return speakerSuggestions(usePortalStore.getState().state.kajian, khotibs)
 }
 
 /** Astro showed the editor view (and hid the settings host) before loading the form's lists. */
 function showEditorView(): void {
-  activeIsSettings = false
+  activeList = null
   store.setState({ mode: 'editor' })
 }
 
@@ -153,12 +163,16 @@ async function renderForm(
   editing: Row | null,
 ) {
   const { open, mode } = store.getState()
-  const fromSettings = open && mode === 'settings'
-  if (fromSettings) settingsScroll = dialogBody()?.scrollTop ?? 0
+  const returnTo = open && (mode === 'settings' || mode === 'khotibs') ? mode : null
+  if (returnTo) listScroll = dialogBody()?.scrollTop ?? 0
   showEditorView()
   const transactionCategories =
     resource.collection === 'transactions' ? await loadTransactionCategories() : []
-  const khotibNames = resource.collection === 'khotib_schedules' ? await loadKhotibNames() : []
+  const khotibNames =
+    resource.collection === 'khotib_schedules'
+      ? (await loadKhotibs()).map((khotib) => khotib.name)
+      : []
+  const speakerNames = resource.collection === 'kajian_schedules' ? await loadSpeakerNames() : []
   store.setState({
     mode: 'editor',
     title: `${values.id ? 'Ubah' : 'Tambah'} ${resource.title}`,
@@ -169,8 +183,9 @@ async function renderForm(
       editing,
       transactionCategories,
       khotibNames,
+      speakerNames,
       deleteVisible: Boolean(values.id) && access(resource.collection, 'delete') !== 'none',
-      fromSettings,
+      returnTo,
       renderId: ++renderId,
     },
     editorError: '',
@@ -210,37 +225,50 @@ export async function openEdit(resource: IResource, id: TItemId): Promise<void> 
   }
 }
 
-/** "Batal" in an editor opened from settings. The settings form is still mounted (hidden), so
- * its unsaved inputs are kept without reloading. */
-export function returnToSettings(): void {
-  const { settings } = store.getState()
-  if (writing || !settings) return
-  activeIsSettings = true
-  store.setState({
-    mode: 'settings',
-    title: 'Pengaturan',
-    settings: { ...settings, scroll: settingsScroll },
-  })
-}
-
-/** Reloads the settings view after a write that started there. Returns the failure, if any. */
-async function reloadSettings(draft: ISettingsDraft | null): Promise<string> {
-  try {
-    await renderSettings(draft)
-    return ''
-  } catch (error) {
-    closeDialog()
-    return ` Pengaturan gagal dimuat ulang: ${errorMessage(error)}`
+/** "Batal" in an editor opened from a list. The list is still mounted (hidden), so it is shown
+ * again without reloading and unsaved settings inputs are kept. */
+export function returnToList(): void {
+  const { settings, khotibs, editor } = store.getState()
+  if (writing) return
+  if (editor?.returnTo === 'khotibs' && khotibs) {
+    activeList = 'khotibs'
+    store.setState({
+      mode: 'khotibs',
+      title: 'Kelola Khotib',
+      khotibs: { ...khotibs, scroll: listScroll },
+    })
+  } else if (settings) {
+    activeList = 'settings'
+    store.setState({
+      mode: 'settings',
+      title: 'Pengaturan',
+      settings: { ...settings, scroll: listScroll },
+    })
   }
 }
 
-/** After a successful create, edit or delete: back to settings if it started there, else close. */
-async function finishWrite(done: string, fromSettings: boolean, id: TItemId | null): Promise<void> {
-  const returning = fromSettings && store.getState().open
-  const draft = returning ? captureSettingsDraft(id) : null
-  if (!returning) closeDialog()
+/** Reloads the list a write started from. Returns the failure, if any. */
+async function reloadList(list: TListMode, draft: ISettingsDraft | null): Promise<string> {
+  try {
+    await (list === 'settings' ? renderSettings(draft) : renderKhotibs())
+    return ''
+  } catch (error) {
+    closeDialog()
+    return ` ${list === 'settings' ? 'Pengaturan' : 'Daftar khotib'} gagal dimuat ulang: ${errorMessage(error)}`
+  }
+}
+
+/** After a successful create, edit or delete: back to the list it started from, else close. */
+async function finishWrite(
+  done: string,
+  returnTo: TListMode | null,
+  id: TItemId | null,
+): Promise<void> {
+  const list = store.getState().open ? returnTo : null
+  const draft = list === 'settings' ? captureSettingsDraft(id) : null
+  if (!list) closeDialog()
   setStatus(`${done}.`)
-  const reloadFailure = returning ? await reloadSettings(draft) : ''
+  const reloadFailure = list ? await reloadList(list, draft) : ''
   let failure = ''
   try {
     await refreshPortal()
@@ -250,7 +278,50 @@ async function finishWrite(done: string, fromSettings: boolean, id: TItemId | nu
   if (failure || reloadFailure) reportError(`${done}${failure}.${reloadFailure}`)
   else {
     setStatus(`${done}.`)
-    if (returning) store.setState({ settingsNotice: `${done}.` })
+    if (list) store.setState({ viewNotice: `${done}.` })
+  }
+}
+
+/** Creates a khotib and returns the stored name. A name that turns out to exist already (409) or
+ * a write whose outcome is unknown is settled by reading the list again. */
+async function createKhotib(name: string): Promise<string> {
+  await requirePermission('khotibs', 'create', { fields: ['name'] })
+  try {
+    await createItem('khotibs', { name })
+    return name
+  } catch (error) {
+    const conflict = isApiError(error) && error.status === 409
+    if (!conflict && !isUnknownMutationOutcome(error)) throw error
+    const stored = (await loadKhotibs()).find(
+      (khotib) => khotibNameKey(khotib.name) === khotibNameKey(name),
+    )
+    if (!stored) throw error
+    return stored.name
+  }
+}
+
+/** "+ Tambah" in the schedule form: registers a khotib and adds it to the open form's options,
+ * leaving the other inputs alone. Returns the name to select, or null when it failed. */
+export async function registerKhotib(name: string): Promise<string | null> {
+  if (writing || needsReconcile) return null
+  writing = true
+  store.setState({ saveDisabled: true, editorError: '' })
+  try {
+    const stored = await createKhotib(name)
+    const { editor } = store.getState()
+    if (editor && !editor.khotibNames.includes(stored)) {
+      const khotibNames = [...editor.khotibNames, stored].sort((a, b) => a.localeCompare(b, 'id'))
+      store.setState({ editor: { ...editor, khotibNames } })
+    }
+    return stored
+  } catch (error) {
+    store.setState({
+      editorError: `Khotib “${name}” belum dapat ditambahkan: ${errorMessage(error)}`,
+    })
+    return null
+  } finally {
+    writing = false
+    store.setState({ saveDisabled: needsReconcile })
   }
 }
 
@@ -264,21 +335,31 @@ async function categoryUsage(name: string): Promise<number> {
   return records.length
 }
 
+function deleteQuestion(resource: IResource, item: Row): string {
+  if (resource.collection === 'khotibs') {
+    const name = String(item.name ?? '')
+    const usage = khotibUsage(usePortalStore.getState().state.khotib, name)
+    const kept = usage ? ` ${usage} jadwal yang memakai nama ini tidak berubah.` : ''
+    return `Hapus khotib “${name}” dari daftar?${kept} Tindakan ini tidak dapat dibatalkan.`
+  }
+  return `Hapus ${resource.title.toLocaleLowerCase('id')} ini? Tindakan ini tidak dapat dibatalkan.`
+}
+
 export async function removeItem(resource: IResource, item: Row): Promise<void> {
   if (writing || needsReconcile) return
   let mutationStarted = false
   const { mode, editor } = store.getState()
-  const fromSettings = mode === 'settings' || (mode === 'editor' && Boolean(editor?.fromSettings))
-  store.setState({ settingsMessage: '', settingsNotice: '' })
+  const returnTo =
+    mode === 'settings' || mode === 'khotibs'
+      ? mode
+      : mode === 'editor'
+        ? (editor?.returnTo ?? null)
+        : null
+  store.setState({ viewMessage: '', viewNotice: '' })
   try {
     const id = itemId(item)
     await requirePermission(resource.collection, 'delete', { itemId: id })
-    if (
-      !window.confirm(
-        `Hapus ${resource.title.toLocaleLowerCase('id')} ini? Tindakan ini tidak dapat dibatalkan.`,
-      )
-    )
-      return
+    if (!window.confirm(deleteQuestion(resource, item))) return
     if (resource.collection === 'categories') {
       const name = String(item.name ?? '')
       const usage = await categoryUsage(name)
@@ -292,7 +373,7 @@ export async function removeItem(resource: IResource, item: Row): Promise<void> 
     pendingMutation = { action: 'delete', collection: resource.collection, id }
     await deleteItem(resource.collection, id)
     pendingMutation = null
-    await finishWrite(`${resource.title} berhasil dihapus`, fromSettings, id)
+    await finishWrite(`${resource.title} berhasil dihapus`, returnTo, id)
   } catch (error) {
     if (mutationStarted && isUnknownMutationOutcome(error)) {
       needsReconcile = true
@@ -308,7 +389,7 @@ export async function removeItem(resource: IResource, item: Row): Promise<void> 
 
 export async function submitEditor(read: (key: string) => string): Promise<void> {
   const editor = store.getState().editor
-  if (writing || needsReconcile || activeIsSettings || !editor) return
+  if (writing || needsReconcile || activeList || !editor) return
   const { resource, itemId: activeItemId, editing } = editor
   writing = true
   let mutationStarted = false
@@ -353,15 +434,16 @@ export async function submitEditor(read: (key: string) => string): Promise<void>
         'Sesi berubah setelah perubahan dikirim. Muat ulang data untuk memastikan hasilnya.',
       )
     }
-    await finishWrite(`${resource.title} berhasil disimpan`, editor.fromSettings, activeItemId)
+    await finishWrite(`${resource.title} berhasil disimpan`, editor.returnTo, activeItemId)
   } catch (error) {
     if (mutationStarted && isUnknownMutationOutcome(error)) {
       needsReconcile = true
       store.setState({ reconcileVisible: true })
     } else if (mutationStarted) pendingMutation = null
+    const duplicate = resource.collection === 'khotibs' && isApiError(error) && error.status === 409
     store.setState({
       editorError:
-        errorMessage(error) +
+        (duplicate ? `Khotib “${read('name')}” sudah terdaftar.` : errorMessage(error)) +
         (needsReconcile
           ? ' Hasil penulisan belum dapat dipastikan. Muat ulang data sebelum mencoba kembali.'
           : ''),
@@ -384,11 +466,11 @@ export async function renderSettings(draft: ISettingsDraft | null = null): Promi
   const sequence = ++requestSequence
   const generation = getSessionGeneration()
   setStatus('Memuat pengaturan dan kategori…')
-  activeIsSettings = true
+  activeList = 'settings'
   const { open: wasOpen, mode: previousMode } = store.getState()
   let previousScroll = 0
   if (wasOpen)
-    previousScroll = previousMode === 'settings' ? (dialogBody()?.scrollTop ?? 0) : settingsScroll
+    previousScroll = previousMode === 'settings' ? (dialogBody()?.scrollTop ?? 0) : listScroll
   store.setState({ settingsLoading: true })
   await Promise.all([
     requirePermission('app_settings', 'read'),
@@ -424,8 +506,8 @@ export async function renderSettings(draft: ISettingsDraft | null = null): Promi
       draft,
     },
     settingsLoading: false,
-    settingsMessage: '',
-    settingsNotice: '',
+    viewMessage: '',
+    viewNotice: '',
     settingsSubmitDisabled:
       access('app_settings', 'update') === 'none' && access('categories', 'update') === 'none',
     wide: true,
@@ -440,7 +522,7 @@ export async function saveSettings(
 ): Promise<void> {
   if (writing || needsReconcile) return
   writing = true
-  store.setState({ settingsSubmitDisabled: true, settingsMessage: '', settingsNotice: '' })
+  store.setState({ settingsSubmitDisabled: true, viewMessage: '', viewNotice: '' })
   let changed: Record<string, unknown>
   let changedCategories: ICategoryChange[]
   try {
@@ -450,7 +532,7 @@ export async function saveSettings(
   } catch (error) {
     const tab = error instanceof SettingsFieldError ? settingsTabOf(error.key) : undefined
     store.setState({
-      settingsMessage: errorMessage(error),
+      viewMessage: errorMessage(error),
       settingsSubmitDisabled: false,
       ...(tab ? { settingsTab: tab } : {}),
     })
@@ -528,7 +610,7 @@ export async function saveSettings(
       setStatus('Pengaturan berhasil disimpan dan diverifikasi.')
       await renderSettings()
       store.setState({
-        settingsNotice:
+        viewNotice:
           'Perubahan berhasil diverifikasi dari data terbaru. Tidak perlu mengulangi penyimpanan.',
       })
       return
@@ -536,7 +618,7 @@ export async function saveSettings(
   }
   if (failures.length) {
     store.setState({
-      settingsMessage: `${saved} operasi tersimpan. ${failures.join(' ')}${needsReconcile ? ' Periksa data terbaru sebelum mengulangi.' : ' Isian yang gagal tetap dipertahankan.'}`,
+      viewMessage: `${saved} operasi tersimpan. ${failures.join(' ')}${needsReconcile ? ' Periksa data terbaru sebelum mengulangi.' : ' Isian yang gagal tetap dipertahankan.'}`,
       settingsSubmitDisabled: needsReconcile,
       reconcileVisible: needsReconcile,
     })
@@ -546,7 +628,7 @@ export async function saveSettings(
   if (!refreshed) {
     needsReconcile = true
     store.setState({
-      settingsMessage:
+      viewMessage:
         'Perubahan berhasil dikirim, tetapi data terbaru belum dapat dimuat. Muat ulang sebelum melakukan perubahan lagi.',
       settingsSubmitDisabled: true,
       reconcileVisible: true,
@@ -558,7 +640,36 @@ export async function saveSettings(
     : 'Tidak ada perubahan untuk disimpan.'
   setStatus(notice)
   await renderSettings()
-  store.setState({ settingsNotice: notice })
+  store.setState({ viewNotice: notice })
+}
+
+// ---------------------------------------------------------------------------
+// Khotib list
+// ---------------------------------------------------------------------------
+
+export async function renderKhotibs(): Promise<void> {
+  const sequence = ++requestSequence
+  const generation = getSessionGeneration()
+  const { open: wasOpen, mode: previousMode } = store.getState()
+  const scroll = !wasOpen
+    ? 0
+    : previousMode === 'khotibs'
+      ? (dialogBody()?.scrollTop ?? 0)
+      : listScroll
+  const items = await loadKhotibs()
+  if (sequence !== requestSequence || !isSignedIn() || generation !== getSessionGeneration()) return
+  // Closed while it was reloading: do not open it again.
+  if (wasOpen && !store.getState().open) return
+  activeList = 'khotibs'
+  store.setState({
+    mode: 'khotibs',
+    title: 'Kelola Khotib',
+    khotibs: { items, renderId: ++renderId, scroll },
+    viewMessage: '',
+    viewNotice: '',
+    wide: false,
+    open: true,
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -601,7 +712,7 @@ export async function openImport(): Promise<void> {
   }
   try {
     await requirePermission('transactions', 'create', { fields: transactionFields() })
-    activeIsSettings = false
+    activeList = null
     store.setState({
       mode: 'import',
       title: 'Impor Excel',
@@ -825,10 +936,10 @@ export async function reconcile(): Promise<void> {
   if (!isSignedIn() || writing) return
   const generation = getSessionGeneration()
   const { open, mode, editor } = store.getState()
-  const editorFromSettings = open && mode === 'editor' && Boolean(editor?.fromSettings)
+  const returnTo = open && mode === 'editor' ? (editor?.returnTo ?? null) : null
   const draft =
-    activeIsSettings || editorFromSettings
-      ? captureSettingsDraft(editorFromSettings ? editor?.itemId : null)
+    activeList === 'settings' || returnTo === 'settings'
+      ? captureSettingsDraft(returnTo ? editor?.itemId : null)
       : null
   writing = true
   clearPermissionCache()
@@ -840,7 +951,8 @@ export async function reconcile(): Promise<void> {
     }
     let outcome: 'applied' | 'not-applied' | null = null
     if (pendingMutation) outcome = await inspectMutation(pendingMutation)
-    if (activeIsSettings) await renderSettings(draft)
+    if (activeList === 'settings') await renderSettings(draft)
+    else if (activeList === 'khotibs') await renderKhotibs()
     if (!isSignedIn() || generation !== getSessionGeneration()) {
       throw new Error('Sesi berubah saat memeriksa data terbaru.')
     }
@@ -852,8 +964,8 @@ export async function reconcile(): Promise<void> {
     }
     if (outcome === 'applied') {
       pendingMutation = null
-      if (editorFromSettings) portalRefreshError += await reloadSettings(draft)
-      else if (!activeIsSettings) closeDialog()
+      if (returnTo) portalRefreshError += await reloadList(returnTo, draft)
+      else if (!activeList) closeDialog()
     } else if (outcome === 'not-applied') {
       pendingMutation = null
     }
@@ -873,9 +985,9 @@ export async function reconcile(): Promise<void> {
         Boolean(portalRefreshError),
       )
     }
-    if (activeIsSettings) {
+    if (activeList) {
       const { text, isError } = store.getState().status
-      store.setState(isError ? { settingsMessage: text } : { settingsNotice: text })
+      store.setState(isError ? { viewMessage: text } : { viewNotice: text })
     }
   } catch (error) {
     reportError(`Data terbaru belum dapat dipastikan: ${errorMessage(error)}`)
@@ -891,12 +1003,18 @@ export async function reconcile(): Promise<void> {
 async function handleTrigger({ action, collection, id, date }: IManagementTrigger): Promise<void> {
   const resource = resourceFor(collection)
   if (action === 'settings') {
-    activeIsSettings = true
+    activeList = 'settings'
     store.setState({ settingsTab: 'profile' })
     try {
       await renderSettings()
     } catch (error) {
       setStatus(`Pengaturan gagal dimuat: ${errorMessage(error)}`, true)
+    }
+  } else if (action === 'manage-khotibs') {
+    try {
+      await renderKhotibs()
+    } catch (error) {
+      setStatus(`Daftar khotib gagal dimuat: ${errorMessage(error)}`, true)
     }
   } else if (action === 'create' && resource) {
     await openCreate(resource)

@@ -114,6 +114,12 @@ describe('validateForm', () => {
     )
   })
 
+  it('trims and requires a khotib name of at most 255 characters', () => {
+    expect(run('khotibs', { name: '  Ust. A ' })).toEqual({ name: 'Ust. A' })
+    expect(() => run('khotibs', { name: '  ' })).toThrow('Nama khotib wajib diisi.')
+    expect(() => run('khotibs', { name: 'a'.repeat(256) })).toThrow('melebihi 255 karakter')
+  })
+
   it('requires verse text and accepts an empty week order', () => {
     expect(
       run('weekly_verses', { arabic: 'ا', translation: 'T', reference: 'QS 1:1', week_order: '' }),

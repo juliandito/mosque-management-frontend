@@ -128,6 +128,55 @@ select {
 }
 select::-ms-expand { display: none; }
 textarea { min-height: 100px; resize: vertical; }
+
+/* components/ui/SearchableSelect.tsx: closed it looks like a native select. */
+.search-field { display: grid; gap: 6px; min-width: 0; align-content: start; font-size: 12.5px; font-weight: 600; }
+.search-select { min-width: 0; }
+.search-select-input {
+  padding-right: 40px;
+  background-image: var(--select-arrow);
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 12px 8px;
+  text-overflow: ellipsis;
+}
+.search-select-input::placeholder { color: var(--mu); opacity: 1; }
+/* The placeholder is a real choice here ("Semua kategori"): show it like a selected one. */
+.search-select-input[data-empty-choice]:not(:focus)::placeholder { color: var(--tx); }
+.search-select-input[aria-busy="true"] { opacity: .6; cursor: progress; }
+/* In the top layer; SearchableSelect sets its place and size. */
+.search-select-popup {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--ln);
+  border-radius: 14px;
+  background: var(--sf);
+  color: var(--tx);
+  box-shadow: 0 12px 32px rgb(0 0 0 / .22);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.search-select-popup ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.search-select-popup li {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.search-select-popup li:hover, .search-select-popup li[data-active="true"] { background: color-mix(in srgb, var(--gr) 12%, transparent); }
+.search-select-popup li[aria-selected="true"] { color: var(--gr); font-weight: 700; }
+.search-select-popup li[data-empty] { color: var(--mu); }
+.search-select-popup li[data-create] { color: var(--gr); font-weight: 700; }
+.search-select-popup p { margin: 0; padding: 12px 10px; font-size: 13px; font-weight: 500; }
 label { display: grid; gap: 6px; font-size: 12.5px; font-weight: 600; }
 h1, h2, h3, p { margin-top: 0; }
 h1, h2, h3 { font-weight: 800; letter-spacing: -.01em; }
@@ -229,6 +278,8 @@ dialog {
 }
 dialog::backdrop { background: rgb(0 0 0 / .5); backdrop-filter: blur(3px); }
 dialog label { display: grid; gap: 4px; margin-top: 10px; color: var(--mu); }
+dialog .search-field { gap: 4px; margin-top: 10px; color: var(--mu); }
+dialog .search-field > label { margin: 0; }
 dialog h2, dialog h3 { margin: 0 0 4px; }
 dialog input, dialog select, dialog textarea { max-width: 100%; }
 dialog .actions { flex-wrap: wrap; }
@@ -466,6 +517,12 @@ h4[data-type="out"] .settings-category-icon { color: var(--out); }
   background: var(--sf);
 }
 .settings-footer .actions { margin: 0; }
+
+/* "Kelola Khotib": the category rows and save bar of the settings view, without its tabs. */
+#management-dialog[data-mode="khotibs"] .management-dialog-body { padding-bottom: 0; }
+.khotib-manager { display: grid; gap: 12px; min-width: 0; }
+.khotib-usage { flex: none; font-size: 12.5px; }
+.khotib-empty { margin: 0; padding: 20px 8px; text-align: center; font-size: 13px; }
 @media (max-width: 640px) {
   #management-dialog.is-settings[data-mode="settings"] { height: 94dvh; }
   .settings-grid { grid-template-columns: minmax(0, 1fr); }
@@ -473,7 +530,7 @@ h4[data-type="out"] .settings-category-icon { color: var(--out); }
   .settings-section-head { flex-wrap: wrap; }
   .settings-category-row { flex-wrap: wrap; }
   .settings-category-name { flex-basis: 100%; }
-  .settings-category-toggle { margin-right: auto; }
+  .settings-category-toggle, .khotib-usage { margin-right: auto; }
 }
 @media (max-width: 420px) {
   #management-dialog { --mgmt-pad: 16px; }

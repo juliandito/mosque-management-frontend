@@ -5,11 +5,12 @@ import { Dialog } from '@/components/ui/Dialog'
 import { useManagementStore } from '@/store/useManagementStore'
 import { EditorFields } from './components/EditorFields'
 import { ImportForm } from './components/ImportForm'
+import { KhotibList } from './components/KhotibList'
 import { SettingsView } from './components/SettingsView'
 import {
   reconcile,
   removeItem,
-  returnToSettings,
+  returnToList,
   startManagement,
   submitEditor,
 } from './managementController'
@@ -42,6 +43,7 @@ export function ManagementSection() {
   const title = useManagementStore((state) => state.title)
   const editor = useManagementStore((state) => state.editor)
   const settings = useManagementStore((state) => state.settings)
+  const khotibs = useManagementStore((state) => state.khotibs)
   const importView = useManagementStore((state) => state.importView)
   const settingsLoading = useManagementStore((state) => state.settingsLoading)
   const editorError = useManagementStore((state) => state.editorError)
@@ -133,8 +135,8 @@ export function ManagementSection() {
                   <button
                     className="button"
                     type="button"
-                    data-management-close={editor?.fromSettings ? undefined : true}
-                    onClick={editor?.fromSettings ? returnToSettings : undefined}
+                    data-management-close={editor?.returnTo ? undefined : true}
+                    onClick={editor?.returnTo ? returnToList : undefined}
                   >
                     <svg {...icon}>
                       <path d="m6 6 12 12M18 6 6 18" />
@@ -162,6 +164,9 @@ export function ManagementSection() {
             ) : settings ? (
               <SettingsView key={settings.renderId} view={settings} />
             ) : null}
+          </div>
+          <div id="management-khotibs-host" hidden={mode !== 'khotibs'}>
+            {khotibs ? <KhotibList view={khotibs} /> : null}
           </div>
           <div id="management-import-host" hidden={mode !== 'import'}>
             {importView ? <ImportForm key={importView.renderId} view={importView} /> : null}

@@ -142,6 +142,9 @@ export const khotib: Row[] = [
   { id: 5, date: '2026-12-04', khotib_name: 'Ust. Kurnia', notes: '' },
 ]
 
+/** The registered khotibs (`/items/khotibs`): every scheduled name. */
+export const khotibs: Row[] = khotib.map((row) => ({ id: row.id, name: row.khotib_name }))
+
 export const verses: Row[] = [
   {
     id: 1,
@@ -183,6 +186,7 @@ export const adminPermissions = Object.fromEntries(
     'categories',
     'kajian_schedules',
     'khotib_schedules',
+    'khotibs',
     'weekly_verses',
     'app_settings',
   ].map((collection) => [

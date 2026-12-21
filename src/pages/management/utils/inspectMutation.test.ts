@@ -47,6 +47,7 @@ describe('reconcileFilter', () => {
       { date: '2026-11-20', year: 2026, month: 11, day: 20, khotib_name: 'Ust. A', notes: null },
       { date: { _eq: '2026-11-20' }, khotib_name: { _eq: 'Ust. A' } },
     ],
+    ['khotibs', { name: 'Ust. A' }, { name: { _eq: 'Ust. A' } }],
     [
       'weekly_verses',
       { arabic: 'ا', translation: 'T', reference: 'QS 1:1', week_order: null },

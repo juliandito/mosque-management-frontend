@@ -1,9 +1,14 @@
 // `#management-fields` contents for one resource. Port of `renderForm` field building and the
 // transaction type → category options rebuild. Remounted (keyed by renderId) on every render.
-import { Fragment, useState, type ChangeEvent } from 'react'
+import { useState, type ChangeEvent } from 'react'
 import type { IFieldOption } from '@/constants/ResourceConstants'
 import type { ICategory } from '@/interfaces/portal.interfaces'
-import { useManagementStore, type IEditorState } from '@/store/useManagementStore'
+import {
+  useControlVisible,
+  useManagementStore,
+  type IEditorState,
+} from '@/store/useManagementStore'
+import { registerKhotib } from '../managementController'
 import { FieldControl } from './FieldControl'
 
 function transactionCategoryOptions(
@@ -15,10 +20,7 @@ function transactionCategoryOptions(
   const compatible = categories.filter(
     (category) => category.type === type || category.type === 'both',
   )
-  const options = [
-    { value: '', label: 'Pilih kategori' },
-    ...compatible.map((category) => ({ value: category.name, label: category.name })),
-  ]
+  const options = compatible.map((category) => ({ value: category.name, label: category.name }))
   if (
     selected &&
     !compatible.some((category) => category.name === selected) &&
@@ -26,6 +28,17 @@ function transactionCategoryOptions(
   ) {
     options.push({ value: selected, label: `${selected} (riwayat / di luar pilihan)` })
   }
+  return options
+}
+
+/** Registered khotibs, plus the stored name when it is not (or no longer) registered. */
+function khotibOptions(names: readonly string[], selected: string): IFieldOption[] {
+  const options = [
+    { value: '', label: 'Belum dijadwalkan' },
+    ...names.map((name) => ({ value: name, label: name })),
+  ]
+  if (selected && !names.includes(selected))
+    options.push({ value: selected, label: `${selected} (riwayat / di luar pilihan)` })
   return options
 }
 
@@ -41,7 +54,8 @@ function initialValue(editor: IEditorState, key: string): unknown {
 }
 
 export function EditorFields({ editor }: { editor: IEditorState }) {
-  const { resource, values, transactionCategories, khotibNames } = editor
+  const { resource, values, transactionCategories, khotibNames, speakerNames } = editor
+  const canRegister = useControlVisible('khotibs', 'create')
   const isTransaction = resource.collection === 'transactions'
   const [categoryOptions, setCategoryOptions] = useState(() =>
     transactionCategoryOptions(
@@ -79,21 +93,31 @@ export function EditorFields({ editor }: { editor: IEditorState }) {
           field={field}
           value={value}
           options={categoryOptions}
-          selectValue={category}
-          onChange={(event) => setCategory(event.currentTarget.value)}
+          selected={category}
+          onSelect={setCategory}
         />
       )
     }
     if (resource.collection === 'khotib_schedules' && field.key === 'khotib_name') {
+      const selected = String(value ?? '').trim()
       return (
-        <Fragment key={field.key}>
-          <FieldControl field={field} value={value} list="management-khotib-names" />
-          <datalist id="management-khotib-names">
-            {khotibNames.map((name) => (
-              <option key={name} value={name} />
-            ))}
-          </datalist>
-        </Fragment>
+        <FieldControl
+          key={field.key}
+          field={field}
+          value={selected}
+          options={khotibOptions(khotibNames, selected)}
+          onCreate={canRegister ? registerKhotib : undefined}
+        />
+      )
+    }
+    if (resource.collection === 'kajian_schedules' && field.key === 'speaker') {
+      return (
+        <FieldControl
+          key={field.key}
+          field={field}
+          value={value}
+          options={speakerNames.map((name) => ({ value: name, label: name }))}
+        />
       )
     }
     return (

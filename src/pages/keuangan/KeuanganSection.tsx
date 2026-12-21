@@ -2,6 +2,7 @@
 // (any change returns to page 1); totals, chart and breakdowns use published rows only, while
 // the table lists drafts for admin (doc §1.2.8).
 import { useCallback, useMemo, useState } from 'react'
+import { SearchableSelect } from '@/components/ui/SearchableSelect'
 import type { ISectionProps } from '@/constants/ViewConstants'
 import { useAuthStore } from '@/store/useAuthStore'
 import { useControlVisible } from '@/store/useManagementStore'
@@ -56,6 +57,13 @@ export function KeuanganSection({ hidden }: ISectionProps) {
   const categories = useMemo(
     () => categoryOptions(state.incomeCategoryNames, state.expenseCategoryNames, published),
     [state.incomeCategoryNames, state.expenseCategoryNames, published],
+  )
+  const categoryChoices = useMemo(
+    () => [
+      { value: '', label: 'Semua kategori' },
+      ...categories.map((name) => ({ value: name, label: name })),
+    ],
+    [categories],
   )
   // A selected category that no longer exists falls back to "Semua kategori", as the select did.
   const category = categories.includes(categoryChoice) ? categoryChoice : ''
@@ -207,21 +215,15 @@ export function KeuanganSection({ hidden }: ISectionProps) {
             <option value="BRI">BRI</option>
           </select>
         </label>
-        <label>
-          {'Kategori '}
-          <select
+        <div className="search-field">
+          <label htmlFor="finance-category">Kategori</label>
+          <SearchableSelect
             id="finance-category"
+            options={categoryChoices}
             value={category}
-            onChange={(event) => change(setCategory)(event.target.value)}
-          >
-            <option value="">Semua kategori</option>
-            {categories.map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </select>
-        </label>
+            onChange={change(setCategory)}
+          />
+        </div>
         <p id="finance-period-note" className="muted finance-period-note" aria-live="polite">
           {hasTransactions || !state.transactions.length
             ? `Menampilkan ${periodLabel(filters)}.`

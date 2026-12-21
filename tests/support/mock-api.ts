@@ -209,6 +209,7 @@ export async function mockApi(page: Page, options: IMockApiOptions = {}): Promis
     categories: structuredClone(data.categories),
     kajian_schedules: structuredClone(data.kajian),
     khotib_schedules: structuredClone(data.khotib),
+    khotibs: structuredClone(data.khotibs),
     weekly_verses: structuredClone(data.verses),
     ...structuredClone(options.rows ?? {}),
   } as Record<string, Row[]>
@@ -292,6 +293,21 @@ export async function mockApi(page: Page, options: IMockApiOptions = {}): Promis
     if (item && store[item[1]]) {
       const [, name, id] = item
       const rows = store[name]
+      const khotibName = name === 'khotibs' ? (body as Row | undefined)?.name : undefined
+      if (
+        khotibName !== undefined &&
+        rows.some(
+          (row) =>
+            String(row.id) !== id &&
+            String(row.name).toLowerCase() === String(khotibName).toLowerCase(),
+        )
+      )
+        return json(
+          {
+            errors: [{ message: 'Value must be unique', extensions: { code: 'ALREADY_EXISTS' } }],
+          },
+          409,
+        )
       if (!id && method === 'GET') {
         const visible = rows.filter((row) => published(name, row, authorized))
         const { data: page, filterCount } = applyQuery(visible, url)
@@ -308,6 +324,10 @@ export async function mockApi(page: Page, options: IMockApiOptions = {}): Promis
       if (index < 0)
         return json({ errors: [{ message: 'Not found', extensions: { code: 'NOT_FOUND' } }] }, 404)
       if (method === 'PATCH') {
+        // The Go API moves the schedules to the new name.
+        if (khotibName !== undefined)
+          for (const schedule of store.khotib_schedules)
+            if (schedule.khotib_name === rows[index].name) schedule.khotib_name = khotibName
         rows[index] = { ...rows[index], ...(body as Row) }
         return json({ data: rows[index] })
       }

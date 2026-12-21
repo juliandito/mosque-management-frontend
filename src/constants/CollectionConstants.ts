@@ -26,6 +26,11 @@ export const COLLECTIONS = {
     sortable: ['id', 'date', 'year', 'month', 'day'],
     filterable: ['id', 'date', 'year', 'month', 'khotib_name'],
   },
+  khotibs: {
+    editableFields: ['name'],
+    sortable: ['id', 'name'],
+    filterable: ['id', 'name'],
+  },
   weekly_verses: {
     editableFields: ['arabic', 'translation', 'reference', 'week_order'],
     sortable: ['id', 'week_order', 'reference'],

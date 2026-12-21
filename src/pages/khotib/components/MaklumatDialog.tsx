@@ -1,8 +1,11 @@
 // #mkd: "Susun Maklumat Jumat". Port of the dialog handlers in Astro scripts/khotib.ts. The
-// inputs stay uncontrolled (as in Astro): handlers read and write them through the form.
+// inputs stay uncontrolled (as in Astro): handlers read and write them through the form. Only the
+// khotib is state: a search over the registered khotibs that also accepts a substitute's name.
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type FormEvent } from 'react'
 import { Dialog } from '@/components/ui/Dialog'
+import { SearchableSelect, type ISearchableOption } from '@/components/ui/SearchableSelect'
 import { isSignedIn } from '@/services/auth.service'
+import { listKhotibs } from '@/services/khotibs.service'
 import { selectPublishedTransactions, usePortalStore } from '@/store/usePortalStore'
 import { announcementTotals } from '@/utils/accounting'
 import { shiftDate } from '@/utils/dates'
@@ -38,6 +41,8 @@ export const MaklumatDialog = forwardRef<IMaklumatDialogHandle>(
     const [status, setStatus] = useState('')
     const [hasOutput, setHasOutput] = useState(false)
     const [pdfBusy, setPdfBusy] = useState(false)
+    const [khatib, setKhatib] = useState('')
+    const [khotibOptions, setKhotibOptions] = useState<ISearchableOption[]>([])
 
     const field = (id: string) => formRef.current!.querySelector<HTMLInputElement>(`#${id}`)!
     const textArea = (id: string) => formRef.current!.querySelector<HTMLTextAreaElement>(`#${id}`)!
@@ -74,7 +79,7 @@ export const MaklumatDialog = forwardRef<IMaklumatDialogHandle>(
       const record = usePortalStore
         .getState()
         .state.khotib.find((item) => item.date.slice(0, 10) === date)
-      field('mk-khatib').value = record?.name || ''
+      setKhatib(record?.name || '')
       field('mk-off').checked = Boolean(record?.off)
       field('mk-from').value = shiftDate(date, -14)
       field('mk-to').value = shiftDate(date, -1)
@@ -90,7 +95,7 @@ export const MaklumatDialog = forwardRef<IMaklumatDialogHandle>(
         date: field('mk-date').value,
         from: field('mk-from').value,
         to: field('mk-to').value,
-        khatib: field('mk-khatib').value,
+        khatib,
         prayer: field('mk-prayer').value,
         off: field('mk-off').checked,
         amounts: Object.fromEntries(
@@ -118,6 +123,11 @@ export const MaklumatDialog = forwardRef<IMaklumatDialogHandle>(
           setError(errorMessage(failure))
         }
         setOpen(true)
+        // Suggestions only: without them the name can still be typed.
+        listKhotibs().then(
+          (khotibs) => setKhotibOptions(khotibs.map(({ name }) => ({ value: name, label: name }))),
+          () => undefined,
+        )
       },
     }))
 
@@ -197,9 +207,21 @@ export const MaklumatDialog = forwardRef<IMaklumatDialogHandle>(
             <label>
               Tanggal Jumat <input id="mk-date" ref={dateRef} type="date" required />
             </label>
-            <label>
-              Khotib <input id="mk-khatib" type="text" maxLength={200} />
-            </label>
+            <div className="search-field">
+              <label htmlFor="mk-khatib">Khotib</label>
+              <SearchableSelect
+                id="mk-khatib"
+                options={khotibOptions}
+                value={khatib}
+                onChange={(name) => {
+                  setKhatib(name)
+                  invalidate()
+                }}
+                placeholder="Cari atau ketik nama"
+                maxLength={200}
+                allowCustom
+              />
+            </div>
             <label>
               Waktu Dzuhur (WIB) <input id="mk-prayer" type="time" required />
             </label>

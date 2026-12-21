@@ -92,8 +92,8 @@ export function SettingsView({ view }: { view: ISettingsState }) {
   const { categories, canEdit, canDelete, draft } = view
   const mode = useManagementStore((state) => state.mode)
   const tab = useManagementStore((state) => state.settingsTab)
-  const message = useManagementStore((state) => state.settingsMessage)
-  const notice = useManagementStore((state) => state.settingsNotice)
+  const message = useManagementStore((state) => state.viewMessage)
+  const notice = useManagementStore((state) => state.viewNotice)
   const submitDisabled = useManagementStore((state) => state.settingsSubmitDisabled)
   const reconcileVisible = useManagementStore((state) => state.reconcileVisible)
   const permissions = useManagementStore((state) => state.permissions)
@@ -165,7 +165,7 @@ export function SettingsView({ view }: { view: ISettingsState }) {
       onSubmit={submit}
       onInvalidCapture={revealInvalid}
       onChange={() => {
-        if (notice) useManagementStore.setState({ settingsNotice: '' })
+        if (notice) useManagementStore.setState({ viewNotice: '' })
       }}
     >
       <SettingsTabs active={tab} onSelect={changeTab} />

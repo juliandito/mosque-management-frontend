@@ -6,6 +6,7 @@ import type { IResource, TSettingsTab } from '@/constants/ResourceConstants'
 import type { TEffectivePermissions } from '@/interfaces/auth.interfaces'
 import type {
   ICategory,
+  IRegisteredKhotib,
   ISettings,
   ITransactionImportResult,
   TItemId,
@@ -21,6 +22,7 @@ export type TManagementAction =
   | 'settings'
   | 'edit-current-verse'
   | 'edit-khotib-date'
+  | 'manage-khotibs'
 
 export interface IManagementTrigger {
   action: TManagementAction
@@ -31,7 +33,10 @@ export interface IManagementTrigger {
 
 /** Shared management dialog modes. To add one: extend this union and render its component
  * in ManagementSection. */
-export type TDialogMode = 'editor' | 'settings' | 'import'
+export type TDialogMode = 'editor' | 'settings' | 'khotibs' | 'import'
+
+/** Modes that list items and open the editor on top of themselves. */
+export type TListMode = Extract<TDialogMode, 'settings' | 'khotibs'>
 
 export interface IEditorState {
   resource: IResource
@@ -39,11 +44,14 @@ export interface IEditorState {
   itemId: TItemId | null
   editing: Record<string, unknown> | null
   transactionCategories: ICategory[]
+  /** Registered khotibs, for the Friday schedule. */
   khotibNames: string[]
+  /** Suggestions for a kajian speaker. */
+  speakerNames: string[]
   /** Delete button shown (item exists and the session may delete in this collection). */
   deleteVisible: boolean
-  /** Opened from the settings dialog: "Batal" and a successful write go back there. */
-  fromSettings: boolean
+  /** The list it was opened from: "Batal" and a successful write go back there. */
+  returnTo: TListMode | null
   /** Bumped on every render of the form, so uncontrolled inputs start from `values`. */
   renderId: number
 }
@@ -58,6 +66,14 @@ export interface ISettingsState {
   scroll: number
   /** Unsaved inputs to put back after a re-render (reconcile keeps the user's draft). */
   draft: ISettingsDraft | null
+}
+
+/** "Kelola Khotib" view. */
+export interface IKhotibsState {
+  items: IRegisteredKhotib[]
+  renderId: number
+  /** Dialog body scroll position to restore after the render. */
+  scroll: number
 }
 
 /** Excel import view (Astro openImport). The workbook is parsed by the backend (doc §8). */
@@ -93,6 +109,7 @@ interface IManagementStore {
   title: string
   editor: IEditorState | null
   settings: ISettingsState | null
+  khotibs: IKhotibsState | null
   importView: IImportState | null
   /** Settings host shows the loading line (Astro emptied the host while it reloaded). */
   settingsLoading: boolean
@@ -102,10 +119,10 @@ interface IManagementStore {
   saveDisabled: boolean
   /** Selected settings tab. Kept here because SettingsView remounts on every render. */
   settingsTab: TSettingsTab
-  /** Error line in the settings footer. */
-  settingsMessage: string
-  /** Success line in the settings footer (the status toast is behind the open dialog). */
-  settingsNotice: string
+  /** Error line in the footer of the open list (settings or khotibs). */
+  viewMessage: string
+  /** Success line in that footer (the status toast is behind the open dialog). */
+  viewNotice: string
   settingsSubmitDisabled: boolean
 }
 
@@ -119,6 +136,7 @@ export const useManagementStore = create<IManagementStore>()(() => ({
   title: '',
   editor: null,
   settings: null,
+  khotibs: null,
   importView: null,
   settingsLoading: false,
   status: { text: '', isError: false },
@@ -126,8 +144,8 @@ export const useManagementStore = create<IManagementStore>()(() => ({
   reconcileVisible: false,
   saveDisabled: false,
   settingsTab: 'profile',
-  settingsMessage: '',
-  settingsNotice: '',
+  viewMessage: '',
+  viewNotice: '',
   settingsSubmitDisabled: false,
 }))
 
@@ -143,7 +161,8 @@ export function controlVisible(
     rawAction === 'settings' ||
     rawAction === 'edit' ||
     rawAction === 'edit-current-verse' ||
-    rawAction === 'edit-khotib-date'
+    rawAction === 'edit-khotib-date' ||
+    rawAction === 'manage-khotibs'
       ? 'update'
       : rawAction
   const permissionAction = rawAction === 'import' ? 'create' : action

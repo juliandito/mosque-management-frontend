@@ -2,6 +2,7 @@
 // settings-dialog behaviours added in P9 and the backend-parsed Excel import (P12, doc §8).
 import { expect, test, type Page } from '@playwright/test'
 import { mockApi } from '../support/mock-api'
+import { choices, pick } from '../support/searchable'
 import { signIn } from '../support/session'
 import { stabilize } from '../support/stabilize'
 
@@ -67,7 +68,7 @@ test('an authorized manager creates a transaction from the finance section', asy
   await page.locator('#management-field-date').fill('2026-11-13')
   await page.locator('#management-field-type').selectOption('in')
   await page.locator('#management-field-via').selectOption('CASH')
-  await page.locator('#management-field-category').selectOption('Infaq Jumat')
+  await pick(page.locator('#management-field-category'), 'Infaq Jumat')
   await page.locator('#management-field-description').fill('Infaq jamaah')
   await page.locator('#management-field-amount').fill('7777')
   await expect(page.locator('#management-field-amount')).toHaveValue('7.777')
@@ -99,20 +100,16 @@ test('changing the transaction type rebuilds the category options and warns abou
   await signIn(page)
   await page.getByRole('button', { name: 'Transaksi', exact: true }).click()
   const category = page.locator('#management-field-category')
-  await category.selectOption('Infaq Jumat')
+  await pick(category, 'Infaq Jumat')
   await page.locator('#management-field-type').selectOption('out')
   await expect(category).toHaveValue('')
-  await expect(category.locator('option')).toHaveText([
-    'Pilih kategori',
-    'Operasional',
-    'Kajian',
-    'Sarana',
-    'Pindah Buku',
-  ])
+  await expect(category).toHaveAttribute('placeholder', 'Pilih kategori')
+  await category.click()
+  await expect(choices(category)).toHaveText(['Operasional', 'Kajian', 'Sarana', 'Pindah Buku'])
   await expect(page.locator('#management-error')).toHaveText(
     'Kategori lama tidak sesuai dengan jenis transaksi baru. Pilih kategori yang sesuai.',
   )
-  await category.selectOption('Pindah Buku')
+  await pick(category, 'Pindah Buku')
   await page.locator('#management-field-type').selectOption('in')
   await expect(category).toHaveValue('Pindah Buku')
 })
@@ -302,7 +299,10 @@ test('khotib dates open the existing schedule or a new one for that Friday', asy
     .click()
   await expect(page.locator('#management-dialog-title')).toHaveText('Ubah Jadwal Khotib')
   await expect(page.locator('#management-field-khotib_name')).toHaveValue('Ust. Gilang')
-  await expect(page.locator('#management-khotib-names option')).toHaveCount(2)
+  // Belum dijadwalkan + the five registered khotibs.
+  await page.locator('#management-field-khotib_name').click()
+  await expect(choices(page.locator('#management-field-khotib_name'))).toHaveCount(6)
+  await page.keyboard.press('Escape')
   await page.locator('#management-dialog').getByRole('button', { name: 'Batal' }).click()
   await expect(page.locator('#management-dialog')).toBeHidden()
 
@@ -311,6 +311,115 @@ test('khotib dates open the existing schedule or a new one for that Friday', asy
     .click()
   await expect(page.locator('#management-dialog-title')).toHaveText('Tambah Jadwal Khotib')
   await expect(page.locator('#management-field-date')).toHaveValue('2026-11-20')
+  await expect(page.locator('#management-field-khotib_name')).toHaveValue('')
+})
+
+test('a schedule keeps a khotib that is not registered', async ({ page }) => {
+  const api = await mockApi(page, {
+    rows: {
+      khotib_schedules: [{ id: 1, date: '2026-11-13', khotib_name: 'Ust. Lama', notes: '' }],
+    },
+  })
+  await page.goto('/#khotib')
+  await signIn(page)
+  await page
+    .locator('[data-management-action="edit-khotib-date"][data-management-date="2026-11-13"]')
+    .click()
+  const name = page.locator('#management-field-khotib_name')
+  await expect(name).toHaveValue('Ust. Lama (riwayat / di luar pilihan)')
+  await page.locator('#management-field-notes').fill('Pengganti')
+  await page.locator('#management-save').click()
+  await expect(page.locator('#management-dialog')).toBeHidden()
+  expect(api.store.khotib_schedules[0]).toMatchObject({
+    khotib_name: 'Ust. Lama',
+    notes: 'Pengganti',
+  })
+})
+
+async function openKhotibs(page: Page) {
+  await page.goto('/#khotib')
+  await expect(page.getByRole('button', { name: 'Kelola Khotib' })).toHaveCount(0)
+  await signIn(page)
+  await page.getByRole('button', { name: 'Kelola Khotib' }).click()
+  await expect(page.locator('#management-dialog-title')).toHaveText('Kelola Khotib')
+}
+
+const khotibRow = (page: Page, name: string) =>
+  page.getByRole('list', { name: 'Daftar khotib' }).getByRole('listitem').filter({ hasText: name })
+
+test('khotib create, rename and delete return to the list', async ({ page }) => {
+  const api = await mockApi(page)
+  await openKhotibs(page)
+  await expect(khotibRow(page, 'Ust.')).toHaveCount(5)
+  const notice = page.locator('#management-khotibs-notice')
+
+  await page.getByRole('button', { name: '+ Tambah khotib' }).click()
+  await expect(page.locator('#management-dialog-title')).toHaveText('Tambah Khotib')
+  await page.locator('#management-dialog').getByRole('button', { name: 'Batal' }).click()
+  await expect(page.locator('#management-dialog-title')).toHaveText('Kelola Khotib')
+  await expect(page.getByRole('button', { name: '+ Tambah khotib' })).toBeFocused()
+
+  await page.getByRole('button', { name: '+ Tambah khotib' }).click()
+  await page.locator('#management-field-name').fill('Ust. Baru')
+  await page.locator('#management-save').click()
+  await expect(notice).toHaveText('Khotib berhasil disimpan.')
+  await expect(khotibRow(page, 'Ust. Baru')).toContainText('Belum ada jadwal')
+
+  // The new name reaches the schedule shown behind the dialog.
+  await page.getByRole('button', { name: 'Ubah Ust. Gilang' }).click()
+  await page.locator('#management-field-name').fill('Ust. Gilang Ramadhan')
+  await page.locator('#management-save').click()
+  await expect(khotibRow(page, 'Ust. Gilang Ramadhan')).toContainText('1 jadwal')
+  await expect(page.locator('#kl')).toContainText('Ust. Gilang Ramadhan')
+
+  let question = ''
+  page.once('dialog', (dialog) => {
+    question = dialog.message()
+    void dialog.accept()
+  })
+  await page.getByRole('button', { name: 'Hapus Ust. Gilang Ramadhan' }).click()
+  await expect(notice).toHaveText('Khotib berhasil dihapus.')
+  await expect(khotibRow(page, 'Ust. Gilang Ramadhan')).toHaveCount(0)
+  expect(question).toContain('1 jadwal yang memakai nama ini tidak berubah.')
+  expect(api.store.khotib_schedules.map((row) => row.khotib_name)).toContain('Ust. Gilang Ramadhan')
+})
+
+test('a duplicate khotib name is refused in the editor', async ({ page }) => {
+  const api = await mockApi(page)
+  await openKhotibs(page)
+  await page.getByRole('button', { name: '+ Tambah khotib' }).click()
+  await page.locator('#management-field-name').fill('ust. fajar')
+  await page.locator('#management-save').click()
+  await expect(page.locator('#management-error')).toHaveText('Khotib “ust. fajar” sudah terdaftar.')
+  await expect(page.locator('#management-save')).toBeEnabled()
+  expect(api.store.khotibs).toHaveLength(5)
+})
+
+test('an unknown khotib write can be checked without leaving the list', async ({ page }) => {
+  const api = await mockApi(page)
+  await openKhotibs(page)
+  api.failNext({ method: 'POST', path: '/items/khotibs', status: 503, apply: true })
+  await page.getByRole('button', { name: '+ Tambah khotib' }).click()
+  await page.locator('#management-field-name').fill('Ust. Reko')
+  await page.locator('#management-save').click()
+  await page.locator('#management-reconcile-dialog').click()
+  await expect(page.locator('#management-khotibs-notice')).toContainText('sudah tersimpan')
+  await expect(khotibRow(page, 'Ust. Reko')).toHaveCount(1)
+
+  api.failNext({
+    method: 'DELETE',
+    path: `/items/khotibs/${String(api.store.khotibs[5].id)}`,
+    status: 503,
+  })
+  page.once('dialog', (dialog) => void dialog.accept())
+  await page.getByRole('button', { name: 'Hapus Ust. Reko' }).click()
+  await expect(page.locator('#management-khotibs-error')).toContainText('Muat ulang data')
+  await page
+    .locator('#management-khotibs-host')
+    .getByRole('button', { name: 'Periksa status terbaru' })
+    .click()
+  await expect(page.locator('#management-khotibs-notice')).toContainText('belum diterapkan')
+  await expect(khotibRow(page, 'Ust. Reko')).toHaveCount(1)
 })
 
 test('the category tab summarizes exclusions and PATCH only the changed category', async ({

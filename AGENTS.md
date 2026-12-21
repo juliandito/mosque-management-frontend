@@ -64,6 +64,7 @@ owns the flows (open create/edit, delete, save, settings, reconcile) and keeps m
 | a view                  | `constants/ViewConstants.ts` entry + `pages/<view>/` (+ `styles/sections/<view>.css`, imported in `main.tsx`)                                |
 | a collection            | `constants/CollectionConstants.ts` (editable/sortable/filterable = Go DTO + `list_fields.go`), wire type in `interfaces/`                     |
 | an editable resource    | `constants/ResourceConstants.ts` (fields, `reconcileFilter` ⊆ filterable) + a branch in `pages/management/utils/validateForm.ts`              |
+| a searchable field      | long or growing lists only: `kind: 'search-select'` in `ResourceConstants.ts` + options in `EditorFields.tsx`; elsewhere `components/ui/SearchableSelect.tsx` |
 | an endpoint             | `constants/ApiConstants.ts` + a service function                                                                                              |
 | a management dialog mode | `TDialogMode` in `store/useManagementStore.ts` + its view in `ManagementSection.tsx` (e.g. Excel import, doc §8)                             |
 | a feature flag          | `constants/FeatureFlags.ts` (`FEATURE_TRANSACTION_IMPORT` shows "Impor Excel"; the workbook is parsed by the Go API, doc §8)                 |

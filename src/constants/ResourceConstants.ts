@@ -5,7 +5,10 @@
 // and a branch in pages/management/utils/validateForm.ts.
 import type { TCollection } from './CollectionConstants'
 
-export type TFieldKind = 'text' | 'textarea' | 'date' | 'select' | 'number' | 'money'
+/** `search-select`: a searchable list (components/ui/SearchableSelect.tsx), for options that are
+ * many or grow. */
+export type TFieldKind =
+  'text' | 'textarea' | 'date' | 'select' | 'search-select' | 'number' | 'money'
 
 export interface IFieldOption {
   value: string
@@ -22,6 +25,10 @@ export interface IField {
   dir?: 'rtl'
   step?: string
   hint?: string
+  /** `search-select` only. */
+  placeholder?: string
+  /** `search-select` only: the options are suggestions, any text is valid. */
+  allowCustom?: boolean
 }
 
 export interface IResource {
@@ -69,7 +76,13 @@ export const RESOURCES: readonly IResource[] = [
         options: options.transactionType,
       },
       { key: 'via', label: 'Via', kind: 'select', required: true, options: options.via },
-      { key: 'category', label: 'Kategori', kind: 'select', required: true },
+      {
+        key: 'category',
+        label: 'Kategori',
+        kind: 'search-select',
+        required: true,
+        placeholder: 'Pilih kategori',
+      },
       { key: 'description', label: 'Keterangan', required: true },
       { key: 'amount', label: 'Nominal (Rp)', kind: 'money', required: true },
       {
@@ -114,7 +127,13 @@ export const RESOURCES: readonly IResource[] = [
     fields: [
       { key: 'date', label: 'Tanggal', kind: 'date', required: true },
       { key: 'time_label', label: 'Waktu' },
-      { key: 'speaker', label: 'Pemateri' },
+      {
+        key: 'speaker',
+        label: 'Pemateri',
+        kind: 'search-select',
+        allowCustom: true,
+        placeholder: 'Cari atau ketik nama',
+      },
       { key: 'topic', label: 'Tema', kind: 'textarea' },
       { key: 'sort', label: 'Urutan (opsional)', kind: 'number' },
     ],
@@ -125,10 +144,22 @@ export const RESOURCES: readonly IResource[] = [
     title: 'Jadwal Khotib',
     fields: [
       { key: 'date', label: 'Tanggal Jumat', kind: 'date', required: true },
-      { key: 'khotib_name', label: 'Nama Khotib' },
+      {
+        key: 'khotib_name',
+        label: 'Nama Khotib',
+        kind: 'search-select',
+        maxLength: 255,
+        hint: 'Ketik untuk mencari. Nama yang belum terdaftar dapat langsung ditambahkan.',
+      },
       { key: 'notes', label: 'Keterangan (Opsional)', kind: 'textarea' },
     ],
     reconcileFilter: ['date', 'khotib_name'],
+  },
+  {
+    collection: 'khotibs',
+    title: 'Khotib',
+    fields: [{ key: 'name', label: 'Nama khotib', required: true, maxLength: 255 }],
+    reconcileFilter: ['name'],
   },
   {
     collection: 'weekly_verses',
